@@ -111,8 +111,8 @@ const server = createServer(async (req, res) => {
     return send(res, 404, { error: 'not_found' });
   } catch (error) {
     const isInputError = error.message.startsWith('Each ') || error.message.startsWith('Duplicate') || error.message.startsWith('request_id') || error.message.startsWith('context ') || error.message.startsWith('message ') || error.message.startsWith('Basket ') || error.message.includes('required') || error.message.includes('must be') || error.message.includes('must contain') || error.message.includes('supports at most') || error.message.includes('exceeds ') || error.message.includes('unsupported') || error.message.includes('positive quantity') || error.message.includes('Invalid decimal') || error.message.includes('Precision exceeds');
-    const status = error.status ?? (isInputError ? 400 : 502);
-    const errorCode = status === 400 ? 'invalid_request' : status === 413 ? 'payload_too_large' : status === 415 ? 'unsupported_media_type' : status === 429 ? 'rate_limited' : 'upstream_error';
+    const status = error.status ?? (error.code === 'OPTIMIZATION_LIMIT' ? 503 : isInputError ? 400 : 502);
+    const errorCode = error.code === 'OPTIMIZATION_LIMIT' ? 'optimization_limit' : status === 400 ? 'invalid_request' : status === 413 ? 'payload_too_large' : status === 415 ? 'unsupported_media_type' : status === 429 ? 'rate_limited' : 'upstream_error';
     send(res, status, { error: errorCode, message: error.message });
   }
 });

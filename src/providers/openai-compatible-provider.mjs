@@ -67,24 +67,30 @@ export class OpenAICompatibleProvider extends AIProvider {
     const knownQuantity = parseQuantity(request.text);
     const known = extractRequestSemantics(request.text);
     if (!knownQuantity || spec.quantityMicros !== knownQuantity.quantityMicros || spec.unit !== knownQuantity.unit) throw new Error('Provider quantity/unit conflicts with deterministic parsing');
-    if (spec.category !== known.category) throw new Error('Provider category is not supported by deterministic evidence in source text');
-    for (const [key, value] of Object.entries(known.attributes)) {
+    if (known.category && spec.category !== known.category) throw new Error('Provider category conflicts with deterministic source parsing');
+    if (!spec.category) throw new Error('Provider could not identify a supported product category');
+    // Let the model resolve a supported category only when deterministic rules
+    // cannot. Attribute constraints still come from text-grounded local rules.
+    const semantic = known.category ? known : extractRequestSemantics(`${spec.category} ${request.text}`);
+    const evidencedAttributes = semantic.attributes;
+    for (const [key, value] of Object.entries(evidencedAttributes)) {
       if (key in spec.attributes && spec.attributes[key] !== value) throw new Error(`Provider attribute conflicts with source text: ${key}`);
-      spec.attributes[key] = value;
+      if (!(key in spec.attributes)) spec.attributes[key] = value;
     }
     for (const [key, value] of Object.entries(spec.attributes)) {
-      if (!(key in known.attributes) || known.attributes[key] !== value) throw new Error(`Provider invented an unsupported attribute: ${key}`);
+      if (!(key in evidencedAttributes) || evidencedAttributes[key] !== value) throw new Error(`Provider invented an unsupported attribute: ${key}`);
     }
+    spec.category = known.category ?? spec.category;
     for (const [key, values] of Object.entries(spec.negativeAttributes)) {
-      if (JSON.stringify(values) !== JSON.stringify(known.negativeAttributes[key] ?? [])) throw new Error(`Provider invented an unsupported exclusion: ${key}`);
+      if (JSON.stringify(values) !== JSON.stringify(semantic.negativeAttributes[key] ?? [])) throw new Error(`Provider invented an unsupported exclusion: ${key}`);
     }
     for (const [key, values] of Object.entries(spec.allowedSubstitutions)) {
-      if (values.some((value) => !(known.allowedSubstitutions[key] ?? []).includes(value))) throw new Error(`Provider invented an unapproved substitution: ${key}`);
+      if (values.some((value) => !(semantic.allowedSubstitutions[key] ?? []).includes(value))) throw new Error(`Provider invented an unapproved substitution: ${key}`);
     }
-    spec.allowedSubstitutions = known.allowedSubstitutions;
-    spec.negativeAttributes = known.negativeAttributes;
-    if (spec.unresolvedConstraints.some((value) => !known.unresolvedConstraints.includes(value))) throw new Error('Provider invented an unresolved constraint');
-    spec.unresolvedConstraints = known.unresolvedConstraints;
+    spec.allowedSubstitutions = semantic.allowedSubstitutions;
+    spec.negativeAttributes = semantic.negativeAttributes;
+    if (spec.unresolvedConstraints.some((value) => !semantic.unresolvedConstraints.includes(value))) throw new Error('Provider invented an unresolved constraint');
+    spec.unresolvedConstraints = semantic.unresolvedConstraints;
     return spec;
   }
 }

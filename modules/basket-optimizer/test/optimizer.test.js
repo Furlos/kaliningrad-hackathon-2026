@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {optimizeBasket} from '../optimizer.js';
+import {optimizeBasket, OptimizationLimitError} from '../optimizer.js';
 import {exhaustiveBasket} from '../reference.js';
 const catalog=JSON.parse(await readFile(new URL('../catalog.json',import.meta.url),'utf8'));
 const offer=(offer_id,supplier_id,pack_quantity,pack_price_rub,stock_packs=20,base_unit='pcs')=>({offer_id,supplier_id,base_unit,pack_quantity,pack_price_rub,stock_packs});
@@ -57,4 +57,23 @@ test('36 compares exact optimizer to exhaustive oracle on 120 deterministic smal
   const input={needs,offers,tariffs};const actual=optimizeBasket(input),oracle=exhaustiveBasket(input);
   assert.equal(actual.status,oracle.status,`case ${c} feasibility`);if(actual.status==='optimal')assert.equal(actual.total_rub,oracle.total_rub,`case ${c} cost`);
  }
+});
+
+test('37 optimizes a 24-line equal-cost basket without enumerating every combination',()=>{
+ const offers=Array.from({length:8},(_,i)=>offer(`P${String(i).padStart(3,'0')}`,'X',1,0,24));
+ const ids=offers.map(x=>x.offer_id);
+ const needs=Array.from({length:24},(_,i)=>need(`n${String(i).padStart(2,'0')}`,1,'pcs',ids));
+ const start=performance.now();
+ const r=optimizeBasket({needs,offers,tariffs:{X:t()},searchNodeLimit:10_000});
+ assert.equal(r.status,'optimal');
+ assert.equal(r.lines.length,24);
+ assert.ok(r.lines.every(line=>line.offer_id==='P000'));
+ assert.ok(performance.now()-start<2_000,'24-line optimization exceeded 2 seconds');
+});
+
+test('38 search-node budget fails safely without returning a partial basket',()=>{
+ const offers=[offer('a','X',1,1),offer('b','X',1,2)];
+ const needs=[need('a',1,'pcs',['a','b'])];
+ assert.throws(()=>optimizeBasket({needs,offers,searchNodeLimit:1}),OptimizationLimitError);
+ assert.throws(()=>optimizeBasket({needs,offers,searchNodeLimit:0}),/positive safe integer/);
 });

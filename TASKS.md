@@ -19,13 +19,15 @@
 - [x] Добавить обработку нескольких потребностей в сообщении и клиентский контекст разговора с уточнениями/пересчётом количества.
 - [x] Добавить per-client rate limits, 1 MiB request cap, schema/output bounds, timeouts, CORS allowlist и item/history limits.
 - [x] Подготовить live-provider benchmark script и проверить FreeLLMAPI/OpenRouter/Groq integration docs.
+- [x] Добавить независимый размеченный benchmark на 12 русскоязычных формулировках и снять RulesProvider baseline.
+- [x] Подключить category-recovery AI путь с локальной проверкой характеристик и сохранить RulesProvider fallback.
+- [x] Стресс-тестировать 24×8 оптимизацию; добавить bound на равные решения и лимит 1 000 000 узлов.
+- [x] Проверить актуальную integration, backend/frontend CI сценарии и официальный evaluator; 60/60.
 - [x] Подготовить варианты бесплатного backend-хостинга и ограничения в `DEPLOYMENT.md`.
 
 ## Следом
 
 - [ ] Настроить ключ бесплатного внешнего OpenAI-compatible API в локальном `.env` и измерить extraction accuracy; ключ не коммитить.
-- [ ] Проверить provider на размеченном наборе; не обучать веса до базовых метрик.
-- [ ] Получить/настроить ключ бесплатного провайдера и выполнить настоящий live inference comparison; секретов в этой среде нет.
+- [ ] Получить OpenRouter API key, добавить только в локальный backend `.env` и измерить реальный inference для OpenRouter/Groq; ключа в этой среде нет.
 - [ ] Проверить финальные 12 закрытых запросов, когда организатор их предоставит.
-- [ ] Развернуть backend вне статического Space, когда изменения появятся в GitHub; проверить HTTPS/CORS из опубликованного frontend.
-- [ ] Восстановить checkout проекта на Windows/GitHub, перенести изменения, выполнить commit/push и проверить репозиторий.
+- [ ] Развернуть backend вне статического Space совместно с агентом Space; проверить HTTPS/CORS из опубликованного frontend.

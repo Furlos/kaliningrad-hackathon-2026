@@ -30,6 +30,8 @@ Northflank advertises up to $20/month of included resources and always-on servic
 
 The conversation endpoint is stateless: frontend sends back the returned `context`. The in-process API rate limiter resets on process restart and is per instance. That is sufficient for the single-instance contest demo. For multi-instance/long-term public operation, move rate limiting to a shared edge/gateway before scaling; do not assume the in-memory counters are global or durable.
 
+Basket optimization has a deterministic one-million-node search budget. Pathological baskets return HTTP 503 (`optimization_limit`) instead of monopolizing the Node event loop; no partial basket is returned. The HTTP request timeout alone cannot preempt synchronous CPU-bound JavaScript, so this explicit search budget is the relevant CPU safeguard.
+
 ## Deployment status
 
 No account, repository connection, provider key, service, custom domain, or paid feature was created. Deployment was not run because this scratch workspace is not the GitHub checkout and the API key is not configured. After the code is pushed to the private GitHub repository, connect that repository in Render's Git-provider flow, provide the environment variables above, and deploy. Docker is optional and currently not used.
