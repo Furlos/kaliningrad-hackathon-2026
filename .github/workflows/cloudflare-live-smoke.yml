@@ -1,0 +1,39 @@
+name: Cloudflare live smoke
+on:
+  push:
+    branches: [qa-cloudflare-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify live public API and actual inference
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, time
+          base = 'https://autosnab-ai-cloudflare-test.onrender.com/api/v1'
+          def call(path, body=None, timeout=30):
+              data = None if body is None else json.dumps(body, ensure_ascii=False).encode()
+              req = urllib.request.Request(base + path, data=data, headers={'Content-Type':'application/json','Origin':'https://quiet-comet-99e90332.space.sea-ailab.ru'})
+              with urllib.request.urlopen(req,timeout=timeout) as res:
+                  return json.load(res)
+          health = call('/health', timeout=100)
+          print('Health:',json.dumps(health,ensure_ascii=False),flush=True)
+          started=time.monotonic()
+          quote = call('/quote',{'request_id':'live-smoke-milk','text':'12 л молока пастеризованного 3,2%'})
+          print('Quote:',json.dumps({k:quote.get(k) for k in ['status','offer_id','packs','quantity','total_rub','provider']},ensure_ascii=False),'latency_ms',round((time.monotonic()-started)*1000),flush=True)
+          started=time.monotonic()
+          basket=call('/conversation/turn',{'message':'12 л молока пастеризованного 3,2% и 45 яиц С1'})
+          result=basket.get('basket') or {}
+          print('Basket:',json.dumps({'status':basket.get('status'),'total_rub':result.get('total_rub'),'provider':result.get('provider'),'offers':[x.get('offer_id') for x in result.get('lines',[])]},ensure_ascii=False),'latency_ms',round((time.monotonic()-started)*1000),flush=True)
+          assert health.get('status')=='ok'
+          assert quote.get('status')=='exact' and quote.get('total_rub')==1056
+          assert result.get('total_rub')==1980
+          sources=[quote.get('provider') or '',result.get('provider') or '']
+          assert any('llm:cloudflare:' in x for x in sources), 'Live inference not confirmed: fallback or cache only'
+          print('PASS: live Cloudflare provenance and deterministic totals confirmed')
+          PY
