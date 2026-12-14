@@ -139,3 +139,31 @@ test('cancels a delayed request and restores operation after a transient API fai
   await ask(page, '1 л молока пастеризованного 3,2%');
   await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
 });
+
+
+test('assistant composer stays in viewport on the full catalog and sends a request without leaving it', async ({ page }, info) => {
+  await openApp(page);
+  await navigate(page, 'Каталог');
+  await expect(page.locator('.catalog-row')).toHaveCount(50);
+  // Do not filter the catalog: its intrinsic height triggered the original bug.
+  await page.locator('.main-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const mobileAssistant = page.getByRole('button', { name: 'Открыть помощника' });
+  if (await mobileAssistant.isVisible()) await mobileAssistant.click();
+  const composer = page.getByRole('textbox', { name: 'Сообщение для помощника' });
+  const send = page.getByRole('button', { name: /Отправить/ });
+  await expect(composer).toBeInViewport({ ratio: 1 });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await composer.fill('12 л молока 3,2% пастеризованного и 45 яиц С1');
+  await send.click();
+  await expect(page.locator('.chat-messages').getByText(/Корзина пересчитана.*1980/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Каталог', exact: true })).toBeVisible();
+  await expect(composer).toBeInViewport({ ratio: 1 });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('catalog-with-assistant.png') });
+  for (const section of ['Поставщики', 'Импорт', 'История', 'Аналитика', 'О продукте']) {
+    await navigate(page, section);
+    if (await mobileAssistant.isVisible()) await mobileAssistant.click();
+    await expect(composer).toBeInViewport({ ratio: 1 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+  }
+});
