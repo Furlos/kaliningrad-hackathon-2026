@@ -227,3 +227,13 @@ test('spaced fat percentage and mandatory pack size never silently fall back to 
   assert.equal(reordered.offer_id,'P021');
   assert.equal(reordered.packs,28);
 });
+
+test('total quantity before packaging marker is not mistaken for pack size', async () => {
+  const request = {request_id:'pack-overlap', text:'масло сливочное 82,5% 5 кг в пачках по 180 г'};
+  const spec = await rules.extract(request);
+  assert.equal(spec.quantityMicros,5_000_000n);
+  assert.equal(spec.packConstraint.quantityMicros,180_000n);
+  const quote = await quoteOne(request,catalog,rules);
+  assert.equal(quote.offer_id,'P021');
+  assert.equal(quote.packs,28);
+});

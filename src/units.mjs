@@ -31,7 +31,11 @@ function packagingMatches(normalized) {
   const marker = '(?:пачк[\\p{L}]*|упаковк[\\p{L}]*|фасовк[\\p{L}]*|пакет[\\p{L}]*|бутылк[\\p{L}]*|коробк[\\p{L}]*)';
   const prefix = new RegExp('(?<![\\p{L}\\p{N}])(?:' + marker + '\\s*(?:по\\s+|весом\\s+|объемом\\s+)?|по\\s+)' + amount + '\\s*(' + unitAlternation + ')(?![\\p{L}])', 'giu');
   const suffix = new RegExp('(?<![\\p{L}\\p{N}])' + amount + '\\s*(' + unitAlternation + ')(?![\\p{L}])\\s+в\\s+' + marker + '(?![\\p{L}])', 'giu');
-  return [...normalized.matchAll(prefix), ...normalized.matchAll(suffix)];
+  const forward = [...normalized.matchAll(prefix)];
+  // "5 кг в пачках по 180 г": the forward expression owns the pack
+  // marker. The preceding 5 kg is the total, not a second pack size.
+  const reverse = [...normalized.matchAll(suffix)].filter(m => !forward.some(p => p.index < m.index + m[0].length && m.index < p.index + p[0].length));
+  return [...forward, ...reverse];
 }
 export function parsePackConstraint(text) {
   const matches = packagingMatches(normalizeText(text));
