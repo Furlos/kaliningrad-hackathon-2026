@@ -107,3 +107,38 @@ test('real deterministic basket with mock extraction preserves the official cont
   assert.equal(basket.lines.find((l) => l.offer_id === 'P043').quantity, 90);
   assert.match(basket.provider, /^llm:groq:/);
 });
+
+test('native Cloudflare REST extracts a compact object and preserves deterministic attributes', async (t) => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    assert.match(url, /\/ai\/run\/@cf\/meta\/llama/);
+    const payload = JSON.parse(opts.body);
+    assert.deepEqual(payload.response_format.json_schema.required, ['category','quantity','unit']);
+    assert.ok(!JSON.stringify(payload).includes('P012'));
+    return new Response(JSON.stringify({success:true,result:{response:{category:'Молоко',quantity:12,unit:'l'}}}), {status:200});
+  };
+  t.after(() => { globalThis.fetch = original; });
+  const router = createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
+    CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+  const spec = await router.extract(milk);
+  assert.match(spec.source, /^llm:cloudflare:/);
+  assert.equal(spec.attributes.fatPercent, 3.2);
+  assert.equal(router.status().routes[0].last_result, 'success');
+});
+
+test('native Cloudflare errors are reported without token or response body', async (t) => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({success:false,errors:[{code:10000,message:'secret'}]}),{status:403});
+  t.after(() => { globalThis.fetch = original; });
+  const router = createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
+    CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+  assert.equal((await router.extract(milk)).source, 'rules-fallback');
+  assert.equal(router.status().routes[0].last_result, 'http_403_cf_10000');
+  assert.ok(!JSON.stringify(router.status()).includes('secret'));
+});
+
+test('colloquial kilo is a supported mass unit', async () => {
+  const spec = await new RulesProvider().extract({text:'10 кило курицы'});
+  assert.equal(spec.quantityMicros, 10_000_000n);
+  assert.equal(spec.unit, 'kg');
+});

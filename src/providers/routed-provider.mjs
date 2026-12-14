@@ -22,7 +22,7 @@ export class RoutedProvider extends AIProvider {
 
   status() {
     return { mode: 'router', configured: this.routes.length,
-      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model })) };
+      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model, last_result: r.lastResult ?? 'not_called' })) };
   }
 
   reserve(route) {
@@ -77,10 +77,13 @@ export class RoutedProvider extends AIProvider {
           this.cacheWrite(entry.text, verified);
           resolved.set(entry.text, verified);
         });
+        route.lastResult = next.length === pending.length ? 'validation_rejected' : next.length ? 'partial_success' : 'success';
         if (next.length === pending.length) route.cooldownUntil = this.now() + 10_000;
         pending = next;
       } catch (error) {
         const status = error?.status;
+        route.lastResult = Number.isInteger(status) ? 'http_' + status + (Number.isInteger(error.providerCode) ? '_cf_' + error.providerCode : '') : error?.name === 'TimeoutError' ? 'timeout' : 'invalid_response_or_network';
+        console.warn('[AI router] ' + route.name + ': ' + route.lastResult);
         const duration = status === 401 || status === 403 ? 900_000 :
           status === 429 ? Math.min(86_400_000, Math.max(60_000, Number(error.retryAfterMs) || 0)) : 20_000;
         route.cooldownUntil = this.now() + duration;
