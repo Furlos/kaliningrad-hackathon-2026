@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { loadEnv } from './env.mjs';
 import { loadCatalog } from './catalog.mjs';
 import { createProvider } from './providers/openai-compatible-provider.mjs';
-import { compareOffers, getCatalog, getSuppliers, officialBatch, optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
+import { compareOffers, getCatalog, getSuppliers, bulkBatch, officialBatch, optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
 import { conversationTurn, splitNaturalLanguageNeeds } from './conversation.mjs';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -62,13 +62,15 @@ function makeRateLimiter({ generalPerMinute = Number(process.env.GENERAL_RATE_LI
 
 export function createApiServer({ catalog: activeCatalog = catalog, provider: activeProvider = provider, rateLimits } = {}) {
 const rateLimit = makeRateLimiter(rateLimits);
+let bulkActive = false;
+let bulkWindow = { start: 0, count: 0 };
 const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000,http://127.0.0.1:3000').split(',').map((item) => item.trim()).filter(Boolean);
 if (allowedOrigins.includes('*')) throw new Error('Wildcard CORS is disabled; specify exact origins');
 const server = createServer(async (req, res) => {
   try {
     res.setTimeout(30_000, () => res.destroy());
     const origin = req.headers.origin;
-    if (origin && allowedOrigins.includes(origin)) { res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin'); }
+    if (origin && allowedOrigins.includes(origin)) { res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin'); res.setHeader('access-control-expose-headers', 'Retry-After'); }
     if (req.method === 'OPTIONS') {
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       res.setHeader('access-control-allow-headers', 'content-type');
@@ -81,7 +83,23 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', provider: activeProvider.status?.().mode ?? process.env.AI_PROVIDER ?? 'rules', ...(typeof activeProvider.status === 'function' ? { ai: activeProvider.status() } : {}) });
     if (req.method === 'GET' && url.pathname === '/api/v1/catalog') return send(res, 200, { offers: getCatalog(activeCatalog) });
     if (req.method === 'GET' && url.pathname === '/api/v1/suppliers') return send(res, 200, { suppliers: getSuppliers(activeCatalog) });
-    if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch'].includes(path)) return send(res, 404, { error: 'not_found' });
+    if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch','batch/bulk'].includes(path)) return send(res, 404, { error: 'not_found' });
+    if (path === 'batch/bulk') {
+      if (bulkActive) { res.setHeader('retry-after','2'); return send(res, 429, { error: 'bulk_busy', message: 'Массовый расчёт уже выполняется.' }); }
+      const now = Date.now();
+      if (now - bulkWindow.start >= 60_000) bulkWindow = { start: now, count: 0 };
+      if (bulkWindow.count >= 30) {
+        res.setHeader('retry-after', String(Math.max(1, Math.ceil((bulkWindow.start + 60_000 - now) / 1000))));
+        return send(res, 429, { error: 'bulk_rate_limited', message: 'Лимит массового расчёта: 30 пакетов в минуту.' });
+      }
+      bulkActive = true; bulkWindow.count++;
+      try {
+        const input = await bodyJson(req);
+        const result = await bulkBatch(input, activeCatalog, () => res.destroyed);
+        if (!res.destroyed) return send(res, 200, result);
+        return;
+      } finally { bulkActive = false; }
+    }
     const limiterRoute = path === 'basket/optimize' ? 'basket' : path === 'dialog/recalculate' ? 'dialog' : path === 'conversation/turn' ? 'conversation' : path;
     const retryAfter = rateLimit(req, limiterRoute, 1);
     if (retryAfter !== null) { res.setHeader('retry-after', String(retryAfter)); return send(res, 429, { error: 'rate_limited', message: 'Too many requests; retry later.' }); }

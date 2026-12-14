@@ -494,3 +494,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .assistant .chat-composer textarea { min-height: 38px; max-height: 65px; }
   .assistant .assistant-error { max-height: 56px; }
 }
+
+.import-mode { display:flex; align-items:center; gap:8px; margin:12px 0; font-size:13px; }
+.import-progress,.import-pagination,.import-summary { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:14px 0; font-size:13px; }
+.import-progress progress { flex:1 1 160px; accent-color:#375B38; width:100%; height:12px; }
+.import-summary span { background:#f0f3ed; padding:8px 12px; border-radius:4px; }

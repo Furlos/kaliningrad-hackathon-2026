@@ -71,7 +71,7 @@ export interface ProcurementApi {
   optimizeBasket(requests: BasketRequest[], signal?: AbortSignal): Promise<BasketApiResponse>;
   basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: BasketRequest[], signal?: AbortSignal): Promise<BasketQuote>;
   recalculate(request: OfficialRequest & { quantity: number; unit?: CatalogOffer['base_unit'] }, signal?: AbortSignal): Promise<QuoteApiResponse>;
-  batch(requests: OfficialRequest[], signal?: AbortSignal): Promise<BatchResponse>;
+  batch(requests: OfficialRequest[], signal?: AbortSignal, progress?: (done: number, total: number) => void, mode?: 'rules' | 'ai'): Promise<BatchResponse>;
 }
 
 export type ApiFactory = (config: ApiConfig) => ProcurementApi;

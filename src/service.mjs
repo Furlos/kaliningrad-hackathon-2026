@@ -1,4 +1,4 @@
-import { processBatch } from './batch.mjs';
+import { processBatch, processOne } from './batch.mjs';
 import { decimalToMicros, fromMicros, validateCatalog } from './catalog.mjs';
 import { makeResult } from './explain.mjs';
 import { findCandidates, chooseOffer } from './matching.mjs';
@@ -166,3 +166,29 @@ export async function officialBatch(requests, catalog, provider) {
 }
 
 export function validateServiceCatalog(catalog) { return validateCatalog(catalog); }
+
+
+// Large independent batches use the same verified matching core without LLM quota.
+import { RulesProvider } from './providers/rules-provider.mjs';
+export async function bulkBatch(requests, catalog, cancelled = () => false) {
+  if (!Array.isArray(requests) || !requests.length || requests.length > 500) throw new Error('bulk batch must contain 1–500 requests');
+  const ids = new Set();
+  for (const request of requests) {
+    assertId(request?.request_id); assertText(request?.text);
+    if (ids.has(request.request_id)) throw new Error('Duplicate request_id: ' + request.request_id);
+    ids.add(request.request_id);
+  }
+  const provider = new RulesProvider();
+  const answers = [], errors = [];
+  for (let i=0; i<requests.length; i++) {
+    // Let the server handle chat, disconnects and health checks between groups.
+    if (i % 25 === 0) { await new Promise(resolve => setImmediate(resolve)); if (cancelled()) break; }
+    const request = requests[i];
+    try { answers.push(await processOne(request, catalog, provider)); }
+    catch (error) {
+      if (!/positive quantity|Invalid decimal|Precision exceeds|Unsupported unit/i.test(error.message)) throw error;
+      errors.push({request_id:request.request_id,message:'Не удалось определить корректное количество или единицу измерения.'});
+    }
+  }
+  return { answers, errors, provider:'rules' };
+}

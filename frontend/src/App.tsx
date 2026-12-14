@@ -99,6 +99,13 @@ function App() {
   const [period, setPeriod] = useState('all');
   const [importRows, setImportRows] = useState<Array<{ request_id: string; text: string; valid: boolean; issue: string }>>([]);
   const [importError, setImportError] = useState('');
+  const [importPage, setImportPage] = useState(0);
+  const [importProgress, setImportProgress] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [importAi, setImportAi] = useState(false);
+  const importController = useRef<AbortController | null>(null);
+  const importPageSize = 100;
+  const currentImportPage = Math.min(importPage, Math.max(0, Math.ceil(importRows.length / importPageSize) - 1));
   const [batchAnswers, setBatchAnswers] = useState<Awaited<ReturnType<typeof api.batch>> | null>(null);
   const [profileTab, setProfileTab] = useState<'profile' | 'settings' | null>(null);
   const [draftText, setDraftText] = useState('');
@@ -255,7 +262,7 @@ function App() {
     finally { if (activeRequest.current === controller) { activeRequest.current = null; setLoading(false); } }
   }
   function importFile(file?: File) {
-    if (!file) return; setImportError(''); setBatchAnswers(null); setImportRows([]);
+    if (!file || importing) return; setImportPage(0); setImportProgress(0); setImportError(''); setBatchAnswers(null); setImportRows([]);
     const reader = new FileReader(); reader.onload = async () => {
       try {
         if (file.name.toLowerCase().endsWith('.json')) {
@@ -285,6 +292,8 @@ function App() {
     }; reader.onerror = () => setImportError('Браузер не смог прочитать файл.'); reader.readAsArrayBuffer(file);
   }
   function importPasted(text: string) {
+    if (importing) return;
+    setImportPage(0); setImportProgress(0);
     const rows = text.trim().split(/\r?\n/).map((line) => line.split(/[\t;]/));
     const data = rows[0]?.[0]?.toLocaleLowerCase('ru').includes('товар') || rows[0]?.[0]?.toLowerCase().includes('text') ? rows.slice(1) : rows;
     setImportRows(data.filter((r) => r.some((c) => c.trim())).map((r, i) => {
@@ -298,16 +307,26 @@ function App() {
     setBatchAnswers(null); setImportError('');
   }
   async function runImport() {
-    const requests = importRows.map(({ request_id, text }) => ({ request_id, text })).filter((r) => r.text.trim());
-    if (!requests.length || importRows.some((r) => !r.valid)) { setImportError('Исправьте строки с ошибками перед отправкой.'); return; }
-    setLoading(true); setImportError('');
-    try { const result = await api.batch(requests); setBatchAnswers(result); if (result.unsupported_ids.length) setImportError(`API не вернул результатов для: ${result.unsupported_ids.join(', ')}.`); }
-    catch (e) { setImportError(e instanceof Error ? e.message : 'Ошибка пакетной обработки.'); }
-    finally { setLoading(false); }
+    if (importController.current || loading) return;
+    const requests = importRows.map(({request_id,text}) => ({request_id,text}));
+    setBatchAnswers(null); setImportProgress(0); setImportError('');
+    if (!requests.length || importRows.some(r => !r.valid)) { setImportError('Исправьте строки с ошибками перед отправкой.'); return; }
+    if (requests.length > 12000) { setImportError('Максимум 12 000 строк за импорт.'); return; }
+    if (config.mode === 'mock' && requests.length > 24) { setImportError('Для массового импорта подключите backend API.'); return; }
+    const controller = new AbortController(); importController.current = controller;
+    setImporting(true);
+    try {
+      const result = await api.batch(requests,controller.signal,(done)=>setImportProgress(done),importAi && requests.length <= 24 ? 'ai' : 'rules');
+      if (controller.signal.aborted) return;
+      setBatchAnswers(result); setImportProgress(requests.length);
+      if (result.unsupported_ids.length) setImportError('Не обработано строк: ' + result.unsupported_ids.length + '. Исправьте указанные ID и повторите расчёт.');
+    } catch (e) { setImportError(controller.signal.aborted ? 'Импорт отменён. Таблица сохранена.' : e instanceof Error ? e.message : 'Ошибка пакетной обработки.'); }
+    finally { if (importController.current === controller) {importController.current=null;setImporting(false);} }
   }
   function exportBatch() {
-    if (!batchAnswers) return;
-    download('autosnab-submission.json', JSON.stringify(batchAnswers.answers, null, 2), 'application/json');
+    if (!batchAnswers || batchAnswers.unsupported_ids.length) return;
+    const official = batchAnswers.answers.map(({request_id,status,offer_id,packs,quantity,unit,total_rub}) => ({request_id,status,offer_id,packs,quantity,unit,total_rub}));
+    download('autosnab-submission.json', JSON.stringify(official, null, 2), 'application/json');
   }
   function repeatHistory(item: HistoryEntry) { setMode(item.mode); setNeeds(item.needs); setConversationContext({ items: [], pending_text: '', history: [] }); setQuote(null); setSection('Закупки'); if (item.message) { setMessage(item.message); setError('Заявка восстановлена. Нажмите «Отправить» для повторного расчёта.'); } }
   function persistDraft() { if (!needs.length) return; setHistory((h) => [{ id: `draft-${Date.now()}`, kind: 'draft', created_at: new Date().toISOString(), title: needs.map((n) => n.product).slice(0, 2).join(', '), message: needs.map((n) => n.original_text ?? n.product).join('; '), mode, needs: structuredClone(needs), source: config.mode === 'mock' ? 'mock' : 'api' }, ...h]); setError('Черновик сохранён в истории этого браузера.'); }
@@ -341,7 +360,32 @@ function App() {
 
         {section === 'Поставщики' && <section className="supplier-grid">{suppliers.map((s) => <article key={s.supplier_id} className="supplier-card"><div className="supplier-card-head"><b>{s.supplier_id}</b><span className="demo-chip">{config.mode === 'mock' ? 'демо-тариф' : 'тариф API'}</span></div><p>Минимальный заказ <strong>{rub(s.min_order_rub)}</strong></p><p>Доставка <strong>{rub(s.delivery_rub)}</strong></p><p>Предложений <strong>{s.offer_count}</strong> · в наличии <strong>{s.in_stock_count}</strong></p><button className="text-button" type="button" onClick={() => { setSupplierFilter(s.supplier_id); setSection('Каталог'); }}>Предложения поставщика →</button></article>)}</section>}
 
-        {section === 'Импорт' && <section className="section-panel import-panel"><div className="notice"><b>Импорт обрабатывается backend.</b> Проверьте строки перед отправкой; неизвестные товары останутся без результата.</div><label className="file-drop">Загрузить CSV, XLSX или официальный JSON<input type="file" accept=".csv,.xlsx,.xls,.json" onChange={(e) => importFile(e.target.files?.[0])}/><small>Таблицы: столбец text / товар. JSON: массив объектов request_id + text</small></label><label className="paste-label">Или вставьте табличный текст<textarea rows={4} value={pastedImport} onChange={(e) => setPastedImport(e.target.value)} placeholder="Товар\tКоличество\tЕдиница"/></label><button className="button button-secondary" type="button" disabled={!pastedImport.trim()} onClick={() => importPasted(pastedImport)}>Подготовить строки</button>{importError && <p className="error-banner">{importError}</p>}{importRows.length > 0 && <><div className="section-title"><h2>Предварительный просмотр · {importRows.length}</h2><button className="button button-primary" disabled={loading || importRows.some((r) => !r.valid)} onClick={() => void runImport()} type="button">{loading ? 'Обработка…' : 'Отправить на расчёт'}</button></div><div className="table-scroll"><table className="order-table import-table"><thead><tr><th>ID</th><th>Текст потребности</th><th>Проверка</th><th></th></tr></thead><tbody>{importRows.map((row, i) => <tr key={row.request_id}><td>{row.request_id}</td><td><input value={row.text} onChange={(e) => setImportRows((rows) => rows.map((r, j) => j === i ? { ...r, text: e.target.value, valid: Boolean(e.target.value.trim()), issue: e.target.value.trim() ? '' : 'Не указан текст товара' } : r))}/></td><td className={row.valid ? 'valid-text' : 'invalid-text'}>{row.valid ? 'Готово' : row.issue}</td><td><button className="text-button danger" onClick={() => setImportRows((r) => r.filter((_, j) => j !== i))} type="button">Удалить</button></td></tr>)}</tbody></table></div></>}{batchAnswers && <div className="batch-results"><div className="section-title"><h2>Ответ пакетного API</h2><button className="button button-secondary" onClick={exportBatch} disabled={batchAnswers.unsupported_ids.length > 0} type="button">Экспорт конкурсного JSON</button></div><p>{batchAnswers.source === 'mock' ? 'Подготовленные ответы mock API' : 'Ответ backend API'} · {batchAnswers.answers.length} строк{batchAnswers.unsupported_ids.length ? ` · нет результата для ${batchAnswers.unsupported_ids.join(', ')}` : ''}</p><pre>{JSON.stringify(batchAnswers.answers, null, 2)}</pre></div>}</section>}
+        {section === 'Импорт' && <section className="section-panel import-panel">
+          <div className="notice"><b>Массовый расчёт до 12 000 строк.</b> Каждая строка — независимая заявка. Быстрый режим использует проверенные правила без расхода квоты нейросети. Режим с ИИ доступен для таблиц до 24 строк.</div>
+          <label className="file-drop">Загрузить CSV, XLSX или официальный JSON<input type="file" accept=".csv,.xlsx,.xls,.json" disabled={importing} onChange={(e) => importFile(e.target.files?.[0])}/><small>Таблицы: столбец text / товар. JSON: массив объектов request_id + text</small></label>
+          <label className="paste-label">Или вставьте табличный текст<textarea rows={4} disabled={importing} value={pastedImport} onChange={(e) => setPastedImport(e.target.value)} placeholder="Товар · Количество · Единица"/></label>
+          <button className="button button-secondary" type="button" disabled={importing || !pastedImport.trim()} onClick={() => importPasted(pastedImport)}>Подготовить строки</button>
+          {importError && <p className="error-banner" role="alert">{importError}</p>}
+          {importRows.length > 0 && <>
+            <div className="section-title"><h2>Предварительный просмотр · {importRows.length}</h2><div className="footer-actions">
+              {importing && <button className="button button-secondary" onClick={()=>importController.current?.abort()} type="button">Отменить импорт</button>}
+              <button className="button button-primary" disabled={loading || importing || importRows.length > 12000 || importRows.some(r=>!r.valid)} onClick={()=>void runImport()} type="button">{importing ? 'Обработка…' : 'Отправить на расчёт'}</button>
+            </div></div>
+            {importRows.length <= 24 && config.mode === 'http' && <label className="import-mode"><input type="checkbox" checked={importAi} disabled={importing} onChange={e=>{setImportAi(e.target.checked);setBatchAnswers(null);setImportError('');setImportProgress(0);}}/> Использовать ИИ (с учётом квоты и резервного режима)</label>}
+            {importRows.length > 12000 && <p className="error-banner">Максимум 12 000 строк. Разделите файл.</p>}
+            {importing && <div className="import-progress" role="status"><progress max={importRows.length} value={importProgress}/><span>Обработано {importProgress} из {importRows.length} · {Math.floor(importProgress/importRows.length*100)}%</span></div>}
+            {importRows.length > importPageSize && <div className="import-pagination"><button className="button button-secondary" disabled={currentImportPage===0} onClick={()=>setImportPage(currentImportPage-1)}>Назад</button><span>Строки {currentImportPage*importPageSize+1}–{Math.min((currentImportPage+1)*importPageSize,importRows.length)} из {importRows.length}</span><button className="button button-secondary" disabled={(currentImportPage+1)*importPageSize>=importRows.length} onClick={()=>setImportPage(currentImportPage+1)}>Далее</button></div>}
+            <div className="table-scroll"><table className="order-table import-table"><thead><tr><th>ID</th><th>Текст потребности</th><th>Проверка</th><th></th></tr></thead><tbody>
+              {importRows.slice(currentImportPage*importPageSize,(currentImportPage+1)*importPageSize).map((row, i) => {const index=currentImportPage*importPageSize+i;return <tr key={row.request_id+'-'+index}><td>{row.request_id}</td><td><input disabled={importing} value={row.text} onChange={(e)=>{setBatchAnswers(null);setImportError('');setImportProgress(0);setImportRows(rows=>rows.map((r,j)=>j===index?{...r,text:e.target.value,valid:Boolean(e.target.value.trim()),issue:e.target.value.trim()?'':'Не указан текст товара'}:r));}}/></td><td className={row.valid?'valid-text':'invalid-text'}>{row.valid?'Готово':row.issue}</td><td><button className="text-button danger" disabled={importing} onClick={()=>{setBatchAnswers(null);setImportError('');setImportProgress(0);setImportRows(r=>r.filter((_,j)=>j!==index));}} type="button">Удалить</button></td></tr>;})}
+            </tbody></table></div>
+          </>}
+          {batchAnswers && <div className="batch-results"><div className="section-title"><h2>Ответ пакетного API</h2><button className="button button-secondary" onClick={exportBatch} disabled={batchAnswers.unsupported_ids.length>0 || importing} type="button">Экспорт конкурсного JSON</button></div>
+            <p>{batchAnswers.source==='mock'?'Подготовленные ответы mock API':'Ответ backend API'}{batchAnswers.provider==='rules'?' · Правила (без LLM)':''} · {batchAnswers.answers.length} строк</p>
+            <div className="import-summary"><span>Точно: <b>{batchAnswers.answers.filter(a=>a.status==='exact').length}</b></span><span>Аналоги: <b>{batchAnswers.answers.filter(a=>a.status==='analog').length}</b></span><span>Нет предложения: <b>{batchAnswers.answers.filter(a=>a.status==='no_match').length}</b></span><span>Ошибки: <b>{batchAnswers.unsupported_ids.length}</b></span></div>
+            {batchAnswers.unsupported_ids.length>0 && <p>Первые ID с ошибками: {batchAnswers.unsupported_ids.slice(0,20).join(', ')}</p>}
+            <p className="muted">Предпросмотр первых {Math.min(24,batchAnswers.answers.length)} ответов. Экспорт содержит весь результат.</p><pre>{JSON.stringify(batchAnswers.answers.slice(0,24),null,2)}</pre>
+          </div>}
+        </section>}
 
         {section === 'История' && <section className="section-panel"><div className="filter-bar"><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки сохраняются здесь и после перезагрузки.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
 

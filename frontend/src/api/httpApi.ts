@@ -5,7 +5,7 @@ import type {
 import type { BasketApiResponse, BasketRequest, CompareApiResponse, HealthApiResponse, ProcurementApi, QuoteApiResponse } from './contracts';
 
 export class HttpApiError extends Error {
-  constructor(message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'HttpApiError'; }
+  constructor(message: string, readonly status?: number, readonly code?: string, readonly retryAfter?: number) { super(message); this.name = 'HttpApiError'; }
 }
 
 function makeSearchParams(filters: CatalogFilters = {}) {
@@ -40,7 +40,7 @@ export class HttpProcurementApi implements ProcurementApi {
       throw new HttpApiError(error instanceof Error ? `Не удалось связаться с backend: ${error.message}` : 'Не удалось связаться с backend.');
     }
     const data = await response.json().catch(() => null) as { error?: string; message?: string } | null;
-    if (!response.ok) throw new HttpApiError(data?.message ?? `Backend вернул HTTP ${response.status}.`, response.status, data?.error);
+    if (!response.ok) throw new HttpApiError(data?.message ?? `Backend вернул HTTP ${response.status}.`, response.status, data?.error, Number(response.headers.get('retry-after')) || undefined);
     if (data === null) throw new HttpApiError('Backend вернул пустой или некорректный JSON.', response.status);
     return data as T;
   }
@@ -97,11 +97,59 @@ export class HttpProcurementApi implements ProcurementApi {
     return this.request<QuoteApiResponse>('/dialog/recalculate', { method: 'POST', body: JSON.stringify(request) }, signal);
   }
 
-  async batch(requests: OfficialRequest[], signal?: AbortSignal): Promise<BatchResponse> {
-    const answers = await this.request<OfficialAnswer[]>('/batch', { method: 'POST', body: JSON.stringify(requests) }, signal);
-    if (!Array.isArray(answers)) throw new HttpApiError('Ответ /batch должен быть массивом официальных результатов.');
-    const returned = new Set(answers.map((answer) => answer.request_id));
-    return { answers, unsupported_ids: requests.filter((request) => !returned.has(request.request_id)).map((request) => request.request_id), source: 'api' };
+  async batch(requests: OfficialRequest[], signal?: AbortSignal, progress?: (done: number, total: number) => void, mode: 'rules' | 'ai' = requests.length > 24 ? 'rules' : 'ai'): Promise<BatchResponse> {
+    if (!requests.length || requests.length > 12000) throw new HttpApiError('Импорт должен содержать от 1 до 12 000 строк.');
+    const ids = new Set(requests.map(r => r.request_id));
+    if (ids.size !== requests.length) throw new HttpApiError('В таблице повторяются ID заявок.');
+    if (requests.some(r => !r.request_id.trim() || r.request_id.length > 128 || !r.text.trim() || r.text.length > 2000)) throw new HttpApiError('Проверьте ID и текст: максимум 128 и 2000 символов соответственно.');
+    if (mode === 'ai') {
+      if (requests.length > 24) throw new HttpApiError('Режим с ИИ поддерживает до 24 строк. Выберите массовый расчёт.');
+      try {
+        const answers = await this.request<OfficialAnswer[]>('/batch', { method: 'POST', body: JSON.stringify(requests) }, signal);
+        if (!Array.isArray(answers)) throw new HttpApiError('Ответ /batch должен быть массивом официальных результатов.');
+        const returned = new Set(answers.map(answer => answer.request_id));
+        if (returned.size !== answers.length || answers.some(a => !ids.has(a.request_id))) throw new HttpApiError('API вернул неверные ID.');
+        progress?.(requests.length, requests.length);
+        return { answers, unsupported_ids: requests.filter(r => !returned.has(r.request_id)).map(r => r.request_id), source: 'api' };
+      } catch (error) {
+        if (error instanceof HttpApiError && error.status === 429) throw new HttpApiError('Лимит режима ИИ. Переключитесь на массовый расчёт без нейросети или повторите позже.',429,error.code,error.retryAfter);
+        throw error;
+      }
+    }
+    const chunks: OfficialRequest[][] = [];
+    let chunk: OfficialRequest[] = [], bytes = 2;
+    const encoder = new TextEncoder();
+    for (const row of requests) {
+      const size = encoder.encode(JSON.stringify(row)).length + 1;
+      if (chunk.length >= 500 || bytes + size > 512 * 1024) { chunks.push(chunk); chunk = []; bytes = 2; }
+      chunk.push(row); bytes += size;
+    }
+    if (chunk.length) chunks.push(chunk);
+    const answers: OfficialAnswer[] = [], errors: Array<{request_id:string;message:string}> = [];
+    let done = 0;
+    for (const rows of chunks) {
+      const send = () => this.request<{answers:OfficialAnswer[];errors:Array<{request_id:string;message:string}>;provider:string}>('/batch/bulk', { method:'POST', body:JSON.stringify(rows) }, signal);
+      let result: Awaited<ReturnType<typeof send>>;
+      try { result = await send(); }
+      catch (error) {
+        // Read-only deterministic calculation: retry a rate-limited chunk once.
+        if (!(error instanceof HttpApiError) || error.status !== 429 || !error.retryAfter || error.retryAfter > 60) throw error;
+        await new Promise<void>((resolve,reject) => {
+          if (signal?.aborted) { reject(new DOMException('Запрос отменён','AbortError')); return; }
+          const cancel = () => { clearTimeout(timer); reject(new DOMException('Запрос отменён','AbortError')); };
+          const timer = setTimeout(() => { signal?.removeEventListener('abort',cancel); resolve(); }, (error.retryAfter! + 1) * 1000);
+          signal?.addEventListener('abort',cancel,{once:true});
+        });
+        result = await send();
+      }
+      if (!Array.isArray(result.answers) || !Array.isArray(result.errors) || result.provider !== 'rules') throw new HttpApiError('Некорректный ответ массового API.');
+      const covered = [...result.answers, ...result.errors].map(r=>r.request_id);
+      const expected = new Set(rows.map(r=>r.request_id));
+      if (covered.length !== rows.length || new Set(covered).size !== covered.length || covered.some(id=>!expected.has(id))) throw new HttpApiError('Массовый API вернул неполное или повторное покрытие строк.');
+      answers.push(...result.answers); errors.push(...result.errors);
+      done += rows.length; progress?.(done, requests.length);
+    }
+    return {answers, unsupported_ids:errors.map(e=>e.request_id), errors, source:'api', provider:'rules'};
   }
 
   async chat(request: AssistantRequest, signal?: AbortSignal): Promise<AssistantResponse> {

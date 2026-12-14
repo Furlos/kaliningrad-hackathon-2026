@@ -70,3 +70,20 @@ describe('HTTP adapter contract checks', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+it('splits 12000 independent imports into 500-row chunks and preserves coverage', async () => {
+  const api=new HttpProcurementApi({mode:'http',baseUrl:'http://localhost/api/v1'});
+  const calls=[];
+  globalThis.fetch=vi.fn(async (url,options)=>{
+    expect(url).toMatch(/\/batch\/bulk$/);
+    const requests=JSON.parse(options.body);calls.push(requests.length);
+    return new Response(JSON.stringify({provider:'rules',errors:[],answers:requests.map(r=>({request_id:r.request_id,status:'no_match',offer_id:null,packs:null,quantity:null,unit:'kg',total_rub:null}))}),{status:200});
+  });
+  const requests=Array.from({length:12000},(_,i)=>({request_id:'test-'+i,text:'750 г масла сливочного 82,5%'}));
+  const progress=vi.fn();
+  const result=await api.batch(requests,undefined,progress,'rules');
+  expect(calls).toEqual(Array(24).fill(500));
+  expect(result.answers).toHaveLength(12000);
+  expect(result.unsupported_ids).toEqual([]);
+  expect(progress).toHaveBeenLastCalledWith(12000,12000);
+});

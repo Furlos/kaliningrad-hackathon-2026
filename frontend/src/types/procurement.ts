@@ -124,7 +124,7 @@ export type OfficialAnswer = {
   total_rub: number | null;
 };
 
-export type BatchResponse = { answers: OfficialAnswer[]; unsupported_ids: string[]; source: 'mock' | 'api' };
+export type BatchResponse = { answers: OfficialAnswer[]; unsupported_ids: string[]; source: 'mock' | 'api'; provider?: string; errors?: Array<{request_id:string;message:string}> };
 
 export type HistoryEntry = {
   id: string;

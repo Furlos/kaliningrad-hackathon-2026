@@ -167,3 +167,26 @@ test('assistant composer stays in viewport on the full catalog and sends a reque
     await expect(send).toBeInViewport({ ratio: 1 });
   }
 });
+
+
+test('large import paginates preview, uses deterministic chunks and exports every ID', async ({page}) => {
+  await openApp(page);
+  await navigate(page,'Импорт');
+  const requests=Array.from({length:1201},(_,i)=>({request_id:'bulk-'+i,text:i%2?'750 г сливочного масла 82,5%':'Молоко коровье безлактозное 3,2% 2 л'}));
+  await page.locator('input[type=file]').setInputFiles({name:'large.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(requests))});
+  await expect(page.getByRole('heading',{name:'Предварительный просмотр · 1201'})).toBeVisible();
+  await expect(page.locator('.import-table tbody tr')).toHaveCount(100);
+  await page.getByRole('button',{name:'Далее',exact:true}).click();
+  await expect(page.getByText('bulk-100',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Отправить на расчёт'}).click();
+  await expect(page.getByRole('heading',{name:'Ответ пакетного API'})).toBeVisible({timeout:30000});
+  await expect(page.getByText(/Правила \(без LLM\).*1201 строк/)).toBeVisible();
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Экспорт конкурсного JSON'}).click();
+  const answers=JSON.parse(await readFile(await (await download).path(),'utf8'));
+  expect(answers).toHaveLength(1201);
+  expect(new Set(answers.map((a:any)=>a.request_id)).size).toBe(1201);
+  expect(answers[1]).toMatchObject({offer_id:'P022',total_rub:920});
+  expect(answers[0].status).toBe('no_match');
+  expect(Object.keys(answers[0]).sort()).toEqual(['request_id','status','offer_id','packs','quantity','unit','total_rub'].sort());
+});
