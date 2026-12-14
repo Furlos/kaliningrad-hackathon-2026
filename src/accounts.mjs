@@ -121,9 +121,11 @@ export function makeAccountHandler(store,{secure=Boolean(process.env.RENDER_EXTE
    if(path==='register'||path==='login'){
     const now=Date.now(),ip=req.socket.remoteAddress??'unknown',key=ip+':'+String(body?.username??'').toLowerCase().slice(0,32);
     if(attempts.size>1000)for(const [k,v] of attempts)if(v.until<=now)attempts.delete(k);
-    let limit=attempts.get(key);if(!limit||limit.until<=now){limit={count:0,until:now+60000};attempts.set(key,limit);}
-    if(limit.count>=8)throw fail(429,'auth_limited','Слишком много попыток. Повторите через минуту.');
-    limit.count++;
+    for(const [bucket,max] of [[key,8],['ip:'+ip,30],['global',80]]){
+     let limit=attempts.get(bucket);if(!limit||limit.until<=now){limit={count:0,until:now+60000};attempts.set(bucket,limit);}
+     if(limit.count>=max)throw fail(429,'auth_limited','Слишком много попыток. Повторите через минуту.');
+     limit.count++;
+    }
    }
    if(path==='register')row=await store.register(row,body);
    let demoRaw;

@@ -32,3 +32,21 @@ test('guest database history survives reload, registration preserves workspace, 
   const second=await(await p.request.get('/api/v1/account/session')).json();expect(second.user.id).not.toBe(first.user.id);
  }finally{await another.close();}
 });
+
+
+test('5 and 30 minute history filters use persisted timestamps and do not delete records',async({page})=>{
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
+ const session=await(await page.request.get('/api/v1/account/session')).json();
+ const history=[2,18,45].map(minutes=>({id:'age-'+minutes,kind:'draft',created_at:new Date(Date.now()-minutes*60000).toISOString(),title:'Заявка '+minutes+' минут',message:'Мука',mode:'basket',needs:[],source:'api'}));
+ const workspace={mode:'basket',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[{role:'assistant',text:'Тест'}],history,message:'',lastMessage:'',clarification:false};
+ const result=await page.request.post('/api/v1/account/save',{data:{ownerId:session.user.id,revision:session.revision,workspace}});expect(result.ok()).toBeTruthy();
+ await page.reload();await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
+ const menu=page.getByRole('button',{name:'Открыть меню'});if(await menu.isVisible())await menu.click();
+ await page.getByRole('navigation',{name:'Разделы'}).getByRole('button',{name:'История',exact:true}).click();
+ await expect(page.getByText('Заявка 45 минут',{exact:true})).toBeVisible();
+ await page.getByLabel('Период истории').selectOption('5');
+ await expect(page.getByText('Заявка 2 минут',{exact:true})).toBeVisible();await expect(page.getByText('Заявка 18 минут',{exact:true})).toHaveCount(0);
+ await page.getByLabel('Период истории').selectOption('30');await expect(page.getByText('Заявка 18 минут',{exact:true})).toBeVisible();await expect(page.getByText('Заявка 45 минут',{exact:true})).toHaveCount(0);
+ await page.getByLabel('Период истории').selectOption('all');await expect(page.getByText('Заявка 45 минут',{exact:true})).toBeVisible();
+ const after=await(await page.request.get('/api/v1/account/session')).json();expect(after.workspace.history).toHaveLength(3);
+});
