@@ -5,21 +5,24 @@ const palette={ivory:0xf2e5c9,forest:0x254638,sage:0x899877,kraft:0xb78d57,red:0
 function material(color,roughness=.76,metalness=0){return new T.MeshStandardMaterial({color,roughness,metalness});}
 function box(w,h,d,m,r=.045){const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,4,r),m);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
 function sphere(r,m,x=1,y=1,z=1){const mesh=new T.Mesh(new T.SphereGeometry(r,36,24),m);mesh.scale.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;return mesh;}
-function label(bg,ink,title,sub,detail,accent){
- const c=document.createElement('canvas');c.width=768;c.height=768;
- const ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,768,768);
- ctx.strokeStyle=ink;ctx.globalAlpha=.55;ctx.lineWidth=3;ctx.strokeRect(29,29,710,710);ctx.globalAlpha=1;
- ctx.fillStyle=ink;ctx.font='bold 34px Arial';ctx.fillText('А / S',66,94);
- ctx.font='25px Arial';ctx.textAlign='right';ctx.fillText('КУХНЯ / 01',702,94);ctx.textAlign='left';
- ctx.fillStyle=accent;ctx.fillRect(66,123,636,7);
- ctx.fillStyle=ink;ctx.font='bold 94px Georgia';const lines=title.split('\n');lines.forEach((s,i)=>ctx.fillText(s,62,273+i*100,644));
- const y=lines.length>1?510:415;
- ctx.font='38px Arial';ctx.fillText(sub,66,y,636);
- ctx.font='bold 31px Arial';ctx.fillText(detail,66,665,636);
- ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(66,582);ctx.lineTo(702,582);ctx.stroke();
- const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;
+function label(bg,ink,title,sub,detail,accent,aspect=1){
+ const c=document.createElement('canvas');c.width=768;c.height=Math.round(768/aspect);
+ const ctx=c.getContext('2d'),w=c.width,h=c.height,m=Math.min(w,h)*.046,pad=m*1.85;
+ ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+ // Fine printed-paper grain with deterministic, non-photographic texture.
+ let seed=391;for(let i=0;i<8500;i++){seed=(seed*1664525+1013904223)>>>0;const x=seed%w;seed=(seed*1664525+1013904223)>>>0;const y=seed%h;ctx.fillStyle=i%2?'rgba(26,35,18,.021)':'rgba(255,255,255,.056)';ctx.fillRect(x,y,1+(i%3),1+(i%2));}
+ ctx.strokeStyle=ink;ctx.globalAlpha=.72;ctx.lineWidth=Math.max(2,m*.075);ctx.strokeRect(m,m,w-2*m,h-2*m);ctx.globalAlpha=1;
+ ctx.fillStyle=ink;ctx.font='bold '+Math.round(Math.min(w*.045,h*.065))+'px Arial';ctx.fillText('А / S',pad,h*.15);
+ ctx.font=Math.round(Math.min(w*.027,h*.044))+'px Arial';ctx.textAlign='right';ctx.fillText('КУХНЯ / 01',w-pad,h*.15);ctx.textAlign='left';
+ ctx.fillStyle=accent;ctx.fillRect(pad,h*.205,w-pad*2,Math.max(3,h*.013));
+ const size=Math.round(Math.min(w*.18,h*.21));ctx.fillStyle=ink;ctx.font='bold '+size+'px Georgia';ctx.fillText(title,pad,h*.465,w-pad*2);
+ ctx.font=Math.round(Math.min(w*.06,h*.082))+'px Arial';ctx.fillText(sub,pad,h*.625,w-pad*2);
+ ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(pad,h*.75);ctx.lineTo(w-pad,h*.75);ctx.stroke();
+ ctx.font='bold '+Math.round(Math.min(w*.06,h*.078))+'px Arial';ctx.fillText(detail,pad,h*.88,w-pad*2);
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;return tex;
 }
-function face(group,tex,w,h,z,y=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:tex,roughness:.8,side:T.FrontSide}));m.position.set(0,y,z);group.add(m);return m;}
+
+function face(group,tex,w,h,z,y=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,toneMapped:false,side:T.FrontSide}));m.position.set(0,y,z);group.add(m);return m;}
 function carton(w,h,d,color,texture){
  const g=new T.Group();g.add(box(w,h,d,material(color),.045));face(g,texture,w*.91,h*.94,d/2+.004);
  return g;
@@ -43,7 +46,7 @@ function crate(){
  g.add(box(3.55,.18,2.1,dark,.045));
  for(const x of [-1.72,1.72]){const wall=box(.13,.74,2.05,kraft,.025);wall.position.set(x,.36,0);g.add(wall);}
  for(const z of [-1.00,1.00]){const wall=box(3.55,.74,.15,kraft,.025);wall.position.set(0,.36,z);g.add(wall);}
- const tex=label('#bb925f','#263c2d','АВТОСНАБ','поставка для кухни','КАТАЛОГ / 50','#365440');
+ const tex=label('#c4a06d','#263c2d','АВТОСНАБ','поставка для кухни','КАТАЛОГ / 50','#365440',2.26);
  face(g,tex,1.4,.62,1.082,.36);
  for(const x of [-1.48,1.48]){const tape=box(.19,.75,.023,material(0xc9a677),.006);tape.position.set(x,.36,1.09);g.add(tape);}
  return g;
@@ -53,28 +56,30 @@ export function mountSupplyScene(host){
  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setClearColor(0x000000,0);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
- renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+ renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
  renderer.domElement.setAttribute('aria-hidden','true');host.appendChild(renderer.domElement);
  const scene=new T.Scene();const camera=new T.PerspectiveCamera(36,1,.1,80);camera.position.set(7.7,5.0,12.5);camera.lookAt(0,.45,0);
- scene.add(new T.HemisphereLight(0xfff1d5,0x354b3b,2.15));
- const key=new T.DirectionalLight(0xffe6c6,3.8);key.position.set(-5,9,7);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=7;key.shadow.camera.bottom=-7;key.shadow.normalBias=.035;key.shadow.radius=4;scene.add(key);
- const rim=new T.DirectionalLight(0xd2eadf,2.4);rim.position.set(6,5,-5);scene.add(rim);
- const fill=new T.DirectionalLight(0xffdbac,1.1);fill.position.set(3,1,7);scene.add(fill);
+ scene.add(new T.HemisphereLight(0xfff1d5,0x354b3b,1.45));
+ const key=new T.DirectionalLight(0xffe6c6,2.9);key.position.set(-5,9,7);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=7;key.shadow.camera.bottom=-7;key.shadow.normalBias=.035;key.shadow.radius=4;scene.add(key);
+ const rim=new T.DirectionalLight(0xd2eadf,1.8);rim.position.set(6,5,-5);scene.add(rim);
+ const fill=new T.DirectionalLight(0xffdbac,.85);fill.position.set(3,1,7);scene.add(fill);
  const world=new T.Group();scene.add(world);
- const ground=new T.Mesh(new T.PlaneGeometry(30,30),new T.ShadowMaterial({opacity:.27}));ground.rotation.x=-Math.PI/2;ground.position.y=-2.03;ground.receiveShadow=true;scene.add(ground);
+ const shadowCanvas=document.createElement('canvas');shadowCanvas.width=256;shadowCanvas.height=128;
+ const sc=shadowCanvas.getContext('2d');sc.translate(128,64);sc.scale(1,.5);const gradient=sc.createRadialGradient(0,0,9,0,0,125);gradient.addColorStop(0,'rgba(2,12,8,.55)');gradient.addColorStop(.38,'rgba(2,12,8,.35)');gradient.addColorStop(1,'rgba(2,12,8,0)');sc.fillStyle=gradient;sc.fillRect(-128,-128,256,256);
+ const ground=new T.Mesh(new T.PlaneGeometry(7.5,4.7),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false,toneMapped:false}));ground.rotation.x=-Math.PI/2;ground.position.set(.1,-2.03,.22);scene.add(ground);
  const objects=[];
  function add(mesh,x,y,z,rx=0,ry=0,rz=0,float=.12){mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);world.add(mesh);objects.push({mesh,p:mesh.position.clone(),r:mesh.rotation.clone(),float});return mesh;}
  add(crate(),0,-1.89,0,0,-.08,0,.03);
- const milk=carton(1.05,2.12,.91,palette.ivory,label('#e9e3cb','#234739','МОЛОКО','3,2% · цельное','1 Л','#76916e'));const top=box(1.05,.34,.91,material(palette.forest),.035);top.position.y=1.2;milk.add(top);const cap=new T.Mesh(new T.CylinderGeometry(.17,.17,.13,32),material(0xdad7c3));cap.position.set(.2,1.44,.15);milk.add(cap);add(milk,-1.23,.7,.04,-.09,.06,-.17,.16);
- const flour=carton(1.34,1.65,.91,palette.kraft,label('#c5a475','#293e30','МУКА','пшеничная','5 КГ','#6e8156'));add(flour,1.09,.77,-.58,.08,-.28,.13,.16);
+ const milk=carton(1.05,2.12,.91,palette.ivory,label('#e9e3cb','#234739','МОЛОКО','3,2% · цельное','1 Л','#76916e',.48));const top=box(1.05,.34,.91,material(palette.forest),.035);top.position.y=1.2;milk.add(top);const cap=new T.Mesh(new T.CylinderGeometry(.17,.17,.13,32),material(0xdad7c3));cap.position.set(.2,1.44,.15);milk.add(cap);add(milk,-1.23,.7,.04,-.09,.06,-.17,.16);
+ const flour=carton(1.34,1.65,.91,palette.kraft,label('#c5a475','#293e30','МУКА','пшеничная','5 КГ','#6e8156',.79));add(flour,1.09,.77,-.58,.08,-.28,.13,.16);
  add(bottle(),.03,1.87,-.57,.04,.16,.18,.21);
- const butter=carton(1.52,.62,.85,palette.butter,label('#e5c363','#3c4b35','МАСЛО','сливочное','82,5%','#fff0c1'));add(butter,.61,-.77,1.13,.14,-.17,-.14,.09);
+ const butter=carton(1.52,.62,.85,palette.butter,label('#e5c363','#3c4b35','МАСЛО','сливочное','82,5%','#fff0c1',2.37));add(butter,.61,-.77,1.13,.14,-.17,-.14,.09);
  const tray=new T.Group();tray.add(box(1.65,.22,.93,material(0xa6a18a),.08));for(let i=0;i<3;i++)for(let j=0;j<2;j++){const e=egg(.26);e.position.set((i-1)*.49,.33,(j-.5)*.45);e.rotation.z=(i-1)*.11;tray.add(e);}add(tray,-1.13,-.46,1.13,.11,.08,.08,.1);
  add(tomato(.49),1.81,-.32,.86,.06,.2,-.12,.13);
  add(tomato(.35),1.31,-.99,1.62,0,-.3,0,.1);
  add(tomato(.29),-1.91,-.9,.45,0,.24,0,.1);
  let disposed=false,visible=true,frame=0,last=0,mouseX=0,mouseY=0,scroll=0,softScroll=0,tiltX=0,tiltY=0;
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<.85?43:36;camera.position.set(w/h<.85?8.7:7.7,5.0,w/h<.85?14:12.5);camera.lookAt(0,.42,0);camera.updateProjectionMatrix();renderer.render(scene,camera);}
+ function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<.85?41:32;camera.position.set(w/h<.85?8.7:7.7,5.0,w/h<.85?14:12.5);camera.lookAt(0,.42,0);camera.updateProjectionMatrix();renderer.render(scene,camera);}
  const ro=new ResizeObserver(resize);ro.observe(host);resize();
  const io=new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;if(visible&&!frame)frame=requestAnimationFrame(loop);});io.observe(host);
  function pointer(e){const r=host.getBoundingClientRect();mouseX=((e.clientX-r.left)/r.width-.5);mouseY=((e.clientY-r.top)/r.height-.5);}
