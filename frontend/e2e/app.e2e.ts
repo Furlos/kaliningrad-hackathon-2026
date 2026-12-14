@@ -7,11 +7,15 @@ async function openApp(page: Page) {
   await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
 }
 
-async function ask(page: Page, text: string) {
+async function ask(page: Page, text: string, keepAssistantOpen = false) {
   const mobileAssistant = page.getByRole('button', { name: 'Открыть помощника' });
   if (await mobileAssistant.isVisible()) await mobileAssistant.click();
   await page.getByRole('textbox', { name: 'Сообщение для помощника' }).fill(text);
   await page.getByRole('button', { name: /Отправить/ }).click();
+  if (!keepAssistantOpen) {
+    const close = page.getByRole('button', { name: 'Закрыть помощника' });
+    if (await close.isVisible()) await close.click();
+  }
 }
 
 test('русский контрольный запрос, предложение, излишек и скриншот рабочего стола', async ({ page }, info) => {
@@ -100,13 +104,17 @@ test('cancels a delayed request and restores operation after a transient API fai
     hold = false;
     await route.continue().catch(() => undefined);
   });
-  await ask(page, '1 кг риса длиннозерного');
+  await ask(page, '1 кг риса длиннозерного', true);
   await page.getByRole('button', { name: 'Отменить' }).click();
   await expect(page.getByText('Запрос отменён.').first()).toBeVisible();
   await page.unroute('**/api/v1/conversation/turn');
   await page.route('**/api/v1/conversation/turn', async (route) => route.abort('failed'));
   await ask(page, '1 л молока пастеризованного 3,2%');
+  const mobileAssistant = page.getByRole('button', { name: 'Открыть помощника' });
+  if (await mobileAssistant.isVisible()) await mobileAssistant.click();
   await expect(page.getByText(/Не удалось связаться с backend/).first()).toBeVisible();
+  const closeAssistant = page.getByRole('button', { name: 'Закрыть помощника' });
+  if (await closeAssistant.isVisible()) await closeAssistant.click();
   await page.unroute('**/api/v1/conversation/turn');
   await page.getByRole('button', { name: 'Одна позиция' }).click();
   await ask(page, '1 л молока пастеризованного 3,2%');
