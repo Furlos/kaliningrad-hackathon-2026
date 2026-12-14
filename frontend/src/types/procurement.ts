@@ -93,6 +93,7 @@ export type ComparisonOption = {
   goods_total_rub: number;
   delivery_total_rub: number;
   total_rub: number;
+  min_order_rub?: number;
   allowed: boolean;
   recommended?: boolean;
   explanation: string;
