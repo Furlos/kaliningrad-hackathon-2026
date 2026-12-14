@@ -1,0 +1,77 @@
+[
+  {
+    "request": {
+      "request_id": "FRESH01",
+      "text": "Кондитеру на крем отмерьте 2,35 кг масла сливочного жирностью 82,5%, строго пачками по 500 г. Монолиты не берём."
+    },
+    "expected": {
+      "request_id": "FRESH01",
+      "status": "exact",
+      "offer_id": "P023",
+      "packs": 5,
+      "quantity": 2.5,
+      "unit": "kg",
+      "total_rub": 2400
+    }
+  },
+  {
+    "request": {
+      "request_id": "FRESH02",
+      "text": "Пекарне необходимо 62 кг муки из пшеницы высшего сорта. Размер мешка не принципиален; первый сорт исключить."
+    },
+    "expected": {
+      "request_id": "FRESH02",
+      "status": "exact",
+      "offer_id": "P033",
+      "packs": 3,
+      "quantity": 75,
+      "unit": "kg",
+      "total_rub": 4050
+    }
+  },
+  {
+    "request": {
+      "request_id": "FRESH03",
+      "text": "Двести десять штук куриных яиц С1, строго коробками по 90 шт; лотки не нужны."
+    },
+    "expected": {
+      "request_id": "FRESH03",
+      "status": "exact",
+      "offer_id": "P043",
+      "packs": 3,
+      "quantity": 270,
+      "unit": "pcs",
+      "total_rub": 2520
+    }
+  },
+  {
+    "request": {
+      "request_id": "FRESH04",
+      "text": "На гриль нужно 33 кг охлаждённого филе грудки курицы; если охлаждённого не хватает, допускается замороженное филе грудки. Бедро исключить."
+    },
+    "expected": {
+      "request_id": "FRESH04",
+      "status": "analog",
+      "offer_id": "P063",
+      "packs": 7,
+      "quantity": 35,
+      "unit": "kg",
+      "total_rub": 10500
+    }
+  },
+  {
+    "request": {
+      "request_id": "FRESH05",
+      "text": "Для салатов заказали 4 кг моцареллы в рассоле. Блоки для пиццы не годятся, заменять ничем нельзя."
+    },
+    "expected": {
+      "request_id": "FRESH05",
+      "status": "no_match",
+      "offer_id": null,
+      "packs": null,
+      "quantity": null,
+      "unit": "kg",
+      "total_rub": null
+    }
+  }
+]

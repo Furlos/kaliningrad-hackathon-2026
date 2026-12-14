@@ -1,0 +1,19 @@
+name: Final five new requests
+on:
+  push:
+    branches: [qa-final-five]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/final-five-live.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-five-report
+          path: final-five-report.json
