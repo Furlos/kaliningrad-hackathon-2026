@@ -447,6 +447,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
  .assistant.mobile-open { display:flex; }
  .assistant-header { flex-basis:46px; }
  .mobile-chat-trigger { position:fixed; z-index:15; right:12px; bottom:60px; display:inline-flex; padding:10px 13px; border:1px solid var(--olive); background:var(--olive); color:white; box-shadow:0 3px 14px #253c2530; font-size:10px; }
+ .assistant.mobile-open ~ .mobile-chat-trigger { display:none; }
  .compare-dialog { max-height:calc(100dvh - 24px); }
  .modal-body { padding:13px; }
  .dialog-head { padding:13px; }
