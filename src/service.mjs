@@ -196,7 +196,7 @@ export async function bulkBatch(requests, catalog, cancelled = () => false) {
 
 // Diagnostic batch: one bounded provider call, with explicit per-row provenance.
 export async function semanticBatch(requests,catalog,provider){
- if(!Array.isArray(requests)||!requests.length||requests.length>8)throw new Error('semantic batch must contain 1–8 requests');
+ if(!Array.isArray(requests)||!requests.length||requests.length>4)throw new Error('semantic batch must contain 1–4 requests');
  const ids=new Set();
  for(const request of requests){assertId(request?.request_id);assertText(request?.text);if(ids.has(request.request_id))throw new Error('Duplicate request_id: '+request.request_id);ids.add(request.request_id);}
  const answers=[],errors=[],provenance=[];

@@ -229,8 +229,8 @@ export function createRoutedProvider(env = process.env) {
         4, 40, env.GEMINI_REASONING_EFFORT || 'none', 'prompt');
     } else if (name === 'cloudflare' && env.CLOUDFLARE_API_TOKEN) {
       if (!/^[a-fA-F0-9]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID || '')) throw new Error('CLOUDFLARE_ACCOUNT_ID is required');
-      routes.push({ name, provider: new CloudflareProvider({ accountId: env.CLOUDFLARE_ACCOUNT_ID,
-        apiKey: env.CLOUDFLARE_API_TOKEN, model: env.CLOUDFLARE_MODEL, timeoutMs }),
+      routes.push({ name, batchSize:4, provider: new CloudflareProvider({ accountId: env.CLOUDFLARE_ACCOUNT_ID,
+        apiKey: env.CLOUDFLARE_API_TOKEN, model: env.CLOUDFLARE_MODEL, timeoutMs: positive(env.CLOUDFLARE_TIMEOUT_MS, 22000, 22000) }),
         rpm: positive(env.CLOUDFLARE_RPM, 3, 600), rpd: positive(env.CLOUDFLARE_RPD, 30, 100000) });
     } else if (name === 'gateway') {
       add(name, env.AI_GATEWAY_API_KEY, env.AI_GATEWAY_BASE_URL, env.AI_GATEWAY_MODEL, 4, 40, null, env.AI_GATEWAY_RESPONSE_FORMAT || 'json_object');

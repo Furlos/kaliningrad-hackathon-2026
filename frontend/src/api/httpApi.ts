@@ -106,13 +106,13 @@ export class HttpProcurementApi implements ProcurementApi {
       if (requests.length > 24) throw new HttpApiError('Режим с ИИ поддерживает до 24 строк. Выберите массовый расчёт.');
       const answers: OfficialAnswer[]=[],errors:Array<{request_id:string;message:string}>=[],provenance:Array<{request_id:string;source:string}>=[];
       try{
-        for(let i=0;i<requests.length;i+=8){
-          const rows=requests.slice(i,i+8), expected=new Set(rows.map(r=>r.request_id));
+        for(let i=0;i<requests.length;i+=4){
+          const rows=requests.slice(i,i+4), expected=new Set(rows.map(r=>r.request_id));
           const result=await this.request<{answers:OfficialAnswer[];errors:Array<{request_id:string;message:string}>;provenance:Array<{request_id:string;source:string}>;provider:string}>('/batch/semantic',{method:'POST',body:JSON.stringify(rows)},signal);
           if(result.provider!=='semantic'||!Array.isArray(result.answers)||!Array.isArray(result.errors)||!Array.isArray(result.provenance))throw new HttpApiError('Некорректный ответ семантического API.');
           const covered=[...result.answers,...result.errors].map(r=>r.request_id);
           if(covered.length!==rows.length||new Set(covered).size!==covered.length||covered.some(id=>!expected.has(id))||result.provenance.length!==rows.length||new Set(result.provenance.map(p=>p.request_id)).size!==rows.length||result.provenance.some(p=>!expected.has(p.request_id)))throw new HttpApiError('API вернул неполное покрытие заявок.');
-          answers.push(...result.answers);errors.push(...result.errors);provenance.push(...result.provenance);progress?.(Math.min(i+8,requests.length),requests.length);
+          answers.push(...result.answers);errors.push(...result.errors);provenance.push(...result.provenance);progress?.(Math.min(i+4,requests.length),requests.length);
         }
         return {answers,unsupported_ids:errors.map(e=>e.request_id),errors,source:'api',provider:'semantic',provenance};
       }catch(error){

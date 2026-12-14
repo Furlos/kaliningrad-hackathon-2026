@@ -58,8 +58,10 @@ export class RoutedProvider extends AIProvider {
     const resolved = new Map();
     let pending = entries;
     let attempts = 0;
+    const started = Date.now();
     for (const route of this.routes) {
       if (!pending.length || attempts >= 2) break;
+      if (attempts && Date.now()-started+(route.provider.timeoutMs??7000)>26000) break;
       if (!this.reserve(route)) continue;
       attempts++;
       try {
@@ -115,9 +117,10 @@ export class RoutedProvider extends AIProvider {
     // One external batch per extraction attempt, at most two attempts total.
     // Oversized/remaining items go to the deterministic parser, not a long request queue.
     const group = [];
+    const groupLimit = Math.min(8,...this.routes.map(r=>r.batchSize??8));
     let chars = 0;
     for (const entry of missing.values()) {
-      if (group.length >= 8 || chars + entry.text.length > 6000) break;
+      if (group.length >= groupLimit || chars + entry.text.length > 6000) break;
       group.push(entry);
       chars += entry.text.length;
     }

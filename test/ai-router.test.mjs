@@ -205,3 +205,11 @@ test('chat preserves a semicolon introducing an exclusion instead of treating it
  assert.equal(result.context.items.length,1);
  assert.ok(['P022','P023','P021'].includes(result.basket.lines[0].offer_id));
 });
+
+test('negative compound object phrase cannot turn turkey into chicken or require breast',async()=>{
+ const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+ const {quoteOne}=await import('../src/service.mjs');
+ const quote=await quoteOne({request_id:'turkey',text:'3,2 кг охлажденного филе индейки, куриную грудку не брать.'},catalog,new RulesProvider());
+ assert.equal(quote.offer_id,'P065');
+ assert.equal(quote.total_rub,1960);
+});

@@ -46,7 +46,7 @@ function observations(input,category){
    const immediateBefore=before.slice(Math.max(0,before.length-70));
    const next=distinct.find((p,j)=>j>i&&p.key===h.key);
    const localAfter=next?clause.slice(h.end,next.start):after;
-   const coordinatedNeg=/(?:^|\s)(?:и|или|ни)\s/u.test(clause)&&!/\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт|килограмм|литр|штук)/u.test(clause)&&/(?:не\s+(?:подход|подойд|год|нуж|бер|рассматр|предлаг|замен)\p{L}*|исключ\p{L}*)\s*$/u.test(clause);
+   const coordinatedNeg=!/\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт|килограмм|литр|штук)/u.test(clause)&&/(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен)\p{L}*|исключ\p{L}*)\s*$/u.test(clause);
    const neg=prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
    const allowed=!neg&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
