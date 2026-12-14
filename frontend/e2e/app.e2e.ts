@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { readFile } from 'node:fs/promises';
 
 async function openApp(page: Page) {
-  await page.goto('/');
+  await page.goto('/app');
   await expect(page.getByRole('heading', { name: 'Рабочая область закупки' })).toBeVisible();
   await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
 }

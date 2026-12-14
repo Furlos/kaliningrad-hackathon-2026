@@ -103,7 +103,7 @@ function App() {
   const importPageSize = 100;
   const currentImportPage = Math.min(importPage, Math.max(0, Math.ceil(importRows.length / importPageSize) - 1));
   const [batchAnswers, setBatchAnswers] = useState<Awaited<ReturnType<typeof api.batch>> | null>(null);
-  const [profileTab, setProfileTab] = useState<'profile' | 'settings' | null>(null);
+  const [profileTab, setProfileTab] = useState<'profile' | 'settings' | null>(() => ['login','register'].includes(new URLSearchParams(location.search).get('auth')??'') ? 'profile' : null);
   const [draftText, setDraftText] = useState('');
   const [draftQty, setDraftQty] = useState('1');
   const [draftUnit, setDraftUnit] = useState<Unit>('pcs');
@@ -117,7 +117,7 @@ function App() {
   useEffect(() => { writeApiConfig(config); }, [config]);
   const [historyPeriod,setHistoryPeriod]=useState<'all'|'5'|'30'>('all');
   const [historyClock,setHistoryClock]=useState(Date.now);
-  const [authMode,setAuthMode]=useState<'login'|'register'>('login');
+  const [authMode,setAuthMode]=useState<'login'|'register'>(()=>new URLSearchParams(location.search).get('auth')==='register'?'register':'login');
   const [username,setUsername]=useState('');
   const [password,setPassword]=useState('');
   const workspace:Workspace={mode,quote,needs,conversationContext,chat:chat.slice(-200),history:history.slice(0,200),message,lastMessage,clarification};
@@ -352,14 +352,14 @@ function App() {
   if(!account.ready) return <main className="account-loading"><h1>АвтоСнаб AI</h1><p>{account.status}</p>{account.error&&<><p role="alert">{account.error}</p><button className="button button-primary" onClick={account.retry}>Подключить снова</button></>}</main>;
   return <div className="app-shell functional-shell">
     <aside className={`sidebar ${mobileNav ? 'mobile-nav-open' : ''}`}>
-      <div className="brand"><div className="brand-mark">А</div><span>АвтоСнаб.</span><button className="mobile-only icon-button" onClick={() => setMobileNav(false)} aria-label="Закрыть меню">×</button></div>
+      <div className="brand"><a className="studio-brand-link" href="/" aria-label="На главную АвтоСнаб"><span className="brand-mark">А</span><span className="studio-wordmark">АвтоСнаб<span>.</span></span></a><button className="mobile-only icon-button" onClick={() => setMobileNav(false)} aria-label="Закрыть меню">×</button></div>
       <div className="workspace-switch"><span className="workspace-avatar">А</span><span className="workspace-copy"><b>АвтоСнаб AI</b><small>{config.mode === 'mock' ? 'Демо-пространство' : 'Backend API'}</small></span></div>
       <div className="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
       <nav className="side-nav" aria-label="Разделы">{NAV.map((item, i) => <button key={item} type="button" aria-label={item} aria-current={section === item ? 'page' : undefined} className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => { setSection(item); setMobileNav(false); }}><span className="nav-number">0{i + 1}</span><span>{item}</span></button>)}</nav>
       <div className="sidebar-bottom"><div className="sidebar-rule"/><button aria-label="Личный кабинет" className="guest-profile" onClick={() => setProfileTab('profile')} type="button"><span className="guest-avatar">{account.user?.username?.slice(0,1).toUpperCase()??"Г"}</span><span className="guest-copy"><b>{account.user?.username??"Гость"}</b><small>{account.user?.kind==="demo"?"Демо-аккаунт":account.user?.kind==="registered"?"Личный кабинет":"Без регистрации"}</small></span><span>⚙</span></button></div>
     </aside>
     <main className="workspace">
-      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className="save-status" role="status">{account.status}</span>{account.error&&<button className="text-button danger" title={account.error} onClick={account.retry}>Повторить сохранение</button>}<span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span>{health === 'нет связи' && <button className="text-button" type="button" onClick={() => setConnectionAttempt((n) => n + 1)}>Подключить снова</button>}<button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
+      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><a href="/" className="studio-home">АвтоСнаб AI</a><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className="save-status" role="status">{account.status}</span>{account.error&&<button className="text-button danger" title={account.error} onClick={account.retry}>Повторить сохранение</button>}<span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span>{health === 'нет связи' && <button className="text-button" type="button" onClick={() => setConnectionAttempt((n) => n + 1)}>Подключить снова</button>}<button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
       <div className="main-scroll"><div className="content-wrap">
         <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {section === 'Закупки' ? 'ЗАКУПКИ РЕСТОРАНА' : 'РАБОЧАЯ ОБЛАСТЬ'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Опишите заказ обычным языком. Система подберёт предложения и посчитает полную стоимость.' : section === 'Каталог' ? 'Предложения, фасовки, цены и остатки из подключённого каталога.' : section === 'Поставщики' ? 'Условия минимального заказа и доставки из API.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетного расчёта.' : section === 'История' ? 'Заказы и черновики, сохранённые в базе данных.' : section === 'Аналитика' ? 'Сводка строится только по сохранённым расчётам.' : 'Как работает подбор и где посмотреть материалы проекта.'}</p></div>{section !== 'О продукте' && <button className="button button-secondary new-request" onClick={() => { activeRequest.current?.abort(); activeRequest.current = null; setLoading(false); setSection('Закупки'); setQuote(null); setNeeds([]); setConversationContext({ items: [], pending_text: '', history: [] }); setMessage(''); setLastMessage(''); setClarification(false); setError(''); setChat([{ role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} aria-label="Новая заявка" type="button">＋ Новая заявка</button>}</div>
 

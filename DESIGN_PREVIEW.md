@@ -1,0 +1,3 @@
+# Design preview
+
+Landing `/` and working workspace `/app`. Login and registration links open the existing account dialog via query parameters. Three.js procedural meshes, canvas labels, lit materials, shadowing, pointer/scroll motion, reduced-motion support and SVG fallback. No external images or fonts. The workspace shares the landing colors but preserves established interaction and layout. The visual preview on Render uses isolated local SQLite and RulesProvider; no production DB or provider secrets are shared, and preview data can reset on host restart. Production storage remains PostgreSQL on the accepted deployment. This branch is not main.

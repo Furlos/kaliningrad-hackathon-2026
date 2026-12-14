@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('guest database history survives reload, registration preserves workspace, login and demo isolation',async({page,browser},info)=>{
- await page.goto('/');
+ await page.goto('/app');
  await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
  const mobile=page.getByRole('button',{name:'Открыть помощника'});
  if(await mobile.isVisible())await mobile.click();
@@ -36,7 +36,7 @@ test('guest database history survives reload, registration preserves workspace, 
 
 
 test('5 and 30 minute history filters use persisted timestamps and do not delete records',async({page})=>{
- await page.goto('/');await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
+ await page.goto('/app');await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
  const session=await(await page.request.get('/api/v1/account/session')).json();
  const history=[2,18,45].map(minutes=>({id:'age-'+minutes,kind:'draft',created_at:new Date(Date.now()-minutes*60000).toISOString(),title:'Заявка '+minutes+' минут',message:'Мука',mode:'basket',needs:[],source:'api'}));
  const workspace={mode:'basket',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[{role:'assistant',text:'Тест'}],history,message:'',lastMessage:'',clarification:false};

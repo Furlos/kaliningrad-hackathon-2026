@@ -2,7 +2,7 @@ name: AutoSnab browser E2E
 
 on:
   push:
-    branches: [main, accounts-preview]
+    branches: [main, accounts-preview, design-landing]
   pull_request:
     branches: [main]
   workflow_dispatch:

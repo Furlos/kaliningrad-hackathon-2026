@@ -2,7 +2,7 @@ name: AutoSnab checks
 
 on:
   push:
-    branches: [main, accounts-preview]
+    branches: [main, accounts-preview, design-landing]
   pull_request:
   workflow_dispatch:
 

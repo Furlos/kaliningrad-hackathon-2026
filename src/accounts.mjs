@@ -37,7 +37,8 @@ export async function openAccountStore({databaseUrl=process.env.DATABASE_URL,sql
   query=async(sql,params=[])=>pool.query(sql,params);
   close=()=>pool.end();engine='postgres';
  }else{
-  if(process.env.RENDER==='true'||process.env.RENDER_EXTERNAL_URL||process.env.REQUIRE_DATABASE==='1')throw Error('DATABASE_URL is required for persistent hosted accounts');
+  if(process.env.REQUIRE_DATABASE==='1'||((process.env.RENDER==='true'||process.env.RENDER_EXTERNAL_URL)&&process.env.DESIGN_PREVIEW!=='1'))throw Error('DATABASE_URL is required for persistent hosted accounts');
+  if(process.env.DESIGN_PREVIEW==='1')console.warn('[design preview] isolated SQLite data may reset on host restart; never used for production');
   if(sqlitePath!==':memory:')await mkdir(dirname(sqlitePath),{recursive:true});
   const {DatabaseSync}=await import('node:sqlite');const db=new DatabaseSync(sqlitePath);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000');
