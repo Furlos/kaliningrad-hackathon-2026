@@ -3,7 +3,7 @@ import { HttpProcurementApi } from '../src/api/httpApi.ts';
 import catalog from '../src/data/catalog.json';
 
 const originalFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = originalFetch; vi.restoreAllMocks(); });
+afterEach(() => { globalThis.fetch = originalFetch; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function installHttpFixtures() {
   globalThis.fetch = vi.fn(async (url) => new Response(JSON.stringify(String(url).endsWith('/catalog')
@@ -42,5 +42,13 @@ describe('HTTP adapter contract checks', () => {
     expect(result.status).toBe('clarification');
     expect(fetch.mock.calls[0][0]).toMatch(/\/conversation\/turn$/);
     expect(JSON.parse(fetch.mock.calls[0][1].body).context).toBeDefined();
+  });
+
+  it('blocks an insecure HTTP API from an HTTPS product page', async () => {
+    const fetch = vi.fn(); globalThis.fetch = fetch;
+    vi.stubGlobal('window', { location: { protocol: 'https:', href: 'https://autosnab.example/' } });
+    const api = new HttpProcurementApi({ mode: 'http', baseUrl: 'http://api.example/api/v1' });
+    await expect(api.health()).rejects.toThrow(/Страница открыта по HTTPS/);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
