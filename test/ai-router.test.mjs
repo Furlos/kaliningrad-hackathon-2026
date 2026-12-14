@@ -113,9 +113,10 @@ test('native Cloudflare REST extracts a compact object and preserves determinist
   globalThis.fetch = async (url, opts) => {
     assert.match(url, /\/ai\/run\/@cf\/meta\/llama/);
     const payload = JSON.parse(opts.body);
-    assert.deepEqual(payload.response_format.json_schema.required, ['category','quantity','unit']);
+    assert.ok(payload.response_format.json_schema.required.includes('facts'));
+    assert.ok(payload.response_format.json_schema.required.includes('packEvidence'));
     assert.ok(!JSON.stringify(payload).includes('P012'));
-    return new Response(JSON.stringify({success:true,result:{response:{category:'Молоко',quantity:12,unit:'l'}}}), {status:200});
+    return new Response(JSON.stringify({success:true,result:{response:full('Молоко',12,'l','молока','12 л', [{key:'fatPercent',value:'3.2',mode:'require',evidence:'3,2%'}])}}), {status:200});
   };
   t.after(() => { globalThis.fetch = original; });
   const router = createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
@@ -146,7 +147,7 @@ test('colloquial kilo is a supported mass unit', async () => {
 
 test('Cloudflare compact extraction cannot remove fat or package constraints', async (t) => {
   const original=globalThis.fetch;
-  globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:{category:'Масло сливочное',quantity:10,unit:'kg'}}}),{status:200});
+  globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:full('Масло сливочное',10,'kg','масло сливочноле','10 кг',[{key:'fatPercent',value:'82.5',mode:'require',evidence:'82 5'}],180,'g','пачками 180 грам')}}),{status:200});
   t.after(()=>{globalThis.fetch=original});
   const router=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
     CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
@@ -159,4 +160,23 @@ test('Cloudflare compact extraction cannot remove fat or package constraints', a
   const result=await conversationTurn({message:text},catalog,router);
   assert.equal(result.status,'no_feasible_basket');
   assert.match(result.assistant_message,/7,2 кг/);
+});
+
+function full(category,quantity,unit,categoryEvidence,quantityEvidence,facts=[],packQuantity=0,packUnit='kg',packEvidence=''){
+ return {category,quantity,unit,categoryEvidence,quantityEvidence,facts,packQuantity,packUnit,packEvidence,unresolvedConstraints:[]};
+}
+test('Cloudflare full extraction understands spoken quantities and preserves explicit exclusions',async t=>{
+ const old=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:full('Курица',3.5,'kg','филе куриной грудки','три с половиной килограмма',[
+  {key:'cut',value:'breast',mode:'require',evidence:'грудки'},
+  {key:'cut',value:'thigh',mode:'exclude',evidence:'бедро не подходит'},
+  {key:'state',value:'chilled',mode:'require',evidence:'охлажденного'}
+ ])}}),{status:200});
+ t.after(()=>globalThis.fetch=old);
+ const router=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+ const spec=await router.extract({text:'Три с половиной килограмма охлажденного филе куриной грудки; бедро не подходит.'});
+ assert.match(spec.source,/^llm:cloudflare:/);
+ assert.equal(spec.quantityMicros,3500000n);
+ assert.equal(spec.attributes.cut,'breast');
+ assert.deepEqual(spec.negativeAttributes.cut,['thigh']);
 });

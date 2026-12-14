@@ -1,5 +1,6 @@
 import { AIProvider } from './provider.mjs';
 import { RulesProvider } from './rules-provider.mjs';
+import { extractRequestSemantics } from '../products.mjs';
 
 const clone = (x) => structuredClone(x);
 const externalSource = (name, model) => 'llm:' + name + ':' + model;
@@ -95,7 +96,13 @@ export class RoutedProvider extends AIProvider {
   async extractMany(requests) {
     if (!Array.isArray(requests) || requests.length > 24) throw new Error('Extraction supports at most 24 requests');
     if (requests.some((r) => typeof r?.text !== 'string' || !r.text.trim() || r.text.length > 2000)) throw new Error('Each request must contain 1–2000 characters');
-    const baselines = await Promise.all(requests.map((r) => this.rules.extract(r)));
+    const baselines = await Promise.all(requests.map(async r=>{
+      try{return await this.rules.extract(r);}
+      catch(error){
+        if(!/positive quantity|Invalid decimal|Precision exceeds|Unsupported unit/i.test(error.message))throw error;
+        return {category:extractRequestSemantics(r.text).category,quantityMicros:0n,unit:'pcs',attributes:{},negativeAttributes:{},allowedSubstitutions:{},unresolvedConstraints:['quantity_unresolved'],invalidQuantity:true,source:'rules'};
+      }
+    }));
     const resolved = new Map();
     const missing = new Map();
     requests.forEach((request, index) => {

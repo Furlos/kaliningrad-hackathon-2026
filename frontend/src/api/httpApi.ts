@@ -104,15 +104,19 @@ export class HttpProcurementApi implements ProcurementApi {
     if (requests.some(r => !r.request_id.trim() || r.request_id.length > 128 || !r.text.trim() || r.text.length > 2000)) throw new HttpApiError('Проверьте ID и текст: максимум 128 и 2000 символов соответственно.');
     if (mode === 'ai') {
       if (requests.length > 24) throw new HttpApiError('Режим с ИИ поддерживает до 24 строк. Выберите массовый расчёт.');
-      try {
-        const answers = await this.request<OfficialAnswer[]>('/batch', { method: 'POST', body: JSON.stringify(requests) }, signal);
-        if (!Array.isArray(answers)) throw new HttpApiError('Ответ /batch должен быть массивом официальных результатов.');
-        const returned = new Set(answers.map(answer => answer.request_id));
-        if (returned.size !== answers.length || answers.some(a => !ids.has(a.request_id))) throw new HttpApiError('API вернул неверные ID.');
-        progress?.(requests.length, requests.length);
-        return { answers, unsupported_ids: requests.filter(r => !returned.has(r.request_id)).map(r => r.request_id), source: 'api' };
-      } catch (error) {
-        if (error instanceof HttpApiError && error.status === 429) throw new HttpApiError('Лимит режима ИИ. Переключитесь на массовый расчёт без нейросети или повторите позже.',429,error.code,error.retryAfter);
+      const answers: OfficialAnswer[]=[],errors:Array<{request_id:string;message:string}>=[],provenance:Array<{request_id:string;source:string}>=[];
+      try{
+        for(let i=0;i<requests.length;i+=8){
+          const rows=requests.slice(i,i+8), expected=new Set(rows.map(r=>r.request_id));
+          const result=await this.request<{answers:OfficialAnswer[];errors:Array<{request_id:string;message:string}>;provenance:Array<{request_id:string;source:string}>;provider:string}>('/batch/semantic',{method:'POST',body:JSON.stringify(rows)},signal);
+          if(result.provider!=='semantic'||!Array.isArray(result.answers)||!Array.isArray(result.errors)||!Array.isArray(result.provenance))throw new HttpApiError('Некорректный ответ семантического API.');
+          const covered=[...result.answers,...result.errors].map(r=>r.request_id);
+          if(covered.length!==rows.length||new Set(covered).size!==covered.length||covered.some(id=>!expected.has(id))||result.provenance.length!==rows.length||new Set(result.provenance.map(p=>p.request_id)).size!==rows.length||result.provenance.some(p=>!expected.has(p.request_id)))throw new HttpApiError('API вернул неполное покрытие заявок.');
+          answers.push(...result.answers);errors.push(...result.errors);provenance.push(...result.provenance);progress?.(Math.min(i+8,requests.length),requests.length);
+        }
+        return {answers,unsupported_ids:errors.map(e=>e.request_id),errors,source:'api',provider:'semantic',provenance};
+      }catch(error){
+        if(error instanceof HttpApiError&&error.status===429)throw new HttpApiError('Лимит режима ИИ. Используйте массовый расчёт или повторите после сброса квоты.',429,error.code,error.retryAfter);
         throw error;
       }
     }

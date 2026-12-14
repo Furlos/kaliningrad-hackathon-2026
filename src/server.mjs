@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { loadEnv } from './env.mjs';
 import { loadCatalog } from './catalog.mjs';
 import { createProvider } from './providers/openai-compatible-provider.mjs';
-import { compareOffers, getCatalog, getSuppliers, bulkBatch, officialBatch, optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
+import { compareOffers, getCatalog, getSuppliers, bulkBatch, semanticBatch, officialBatch, optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
 import { conversationTurn, splitNaturalLanguageNeeds } from './conversation.mjs';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -83,7 +83,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', provider: activeProvider.status?.().mode ?? process.env.AI_PROVIDER ?? 'rules', ...(typeof activeProvider.status === 'function' ? { ai: activeProvider.status() } : {}) });
     if (req.method === 'GET' && url.pathname === '/api/v1/catalog') return send(res, 200, { offers: getCatalog(activeCatalog) });
     if (req.method === 'GET' && url.pathname === '/api/v1/suppliers') return send(res, 200, { suppliers: getSuppliers(activeCatalog) });
-    if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch','batch/bulk'].includes(path)) return send(res, 404, { error: 'not_found' });
+    if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch','batch/bulk','batch/semantic'].includes(path)) return send(res, 404, { error: 'not_found' });
     if (path === 'batch/bulk') {
       if (bulkActive) { res.setHeader('retry-after','2'); return send(res, 429, { error: 'bulk_busy', message: 'Массовый расчёт уже выполняется.' }); }
       const now = Date.now();
@@ -100,14 +100,14 @@ const server = createServer(async (req, res) => {
         return;
       } finally { bulkActive = false; }
     }
-    const limiterRoute = path === 'basket/optimize' ? 'basket' : path === 'dialog/recalculate' ? 'dialog' : path === 'conversation/turn' ? 'conversation' : path;
+    const limiterRoute = path === 'basket/optimize' ? 'basket' : path === 'dialog/recalculate' ? 'dialog' : path === 'conversation/turn' ? 'conversation' : path === 'batch/semantic' ? 'batch' : path;
     const retryAfter = rateLimit(req, limiterRoute, 1);
     if (retryAfter !== null) { res.setHeader('retry-after', String(retryAfter)); return send(res, 429, { error: 'rate_limited', message: 'Too many requests; retry later.' }); }
     const rawInput = await bodyJson(req);
     const input = path === 'batch' ? rawInput : rawInput;
-    const requests = path === 'batch' ? input : requestList(input);
+    const requests = ['batch','batch/semantic'].includes(path) ? input : requestList(input);
     let units = 1;
-    if (['batch','basket/optimize'].includes(path)) {
+    if (['batch','basket/optimize','batch/semantic'].includes(path)) {
       if (!Array.isArray(requests) || requests.length > 24) throw new Error(`${path === 'batch' ? 'batch' : 'basket'} supports at most 24 requests`);
       units = Math.max(1, requests.length);
     } else if (path === 'conversation/turn') {
@@ -122,6 +122,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/v1/compare') return send(res, 200, await compareOffers(input, activeCatalog, activeProvider));
     if (url.pathname === '/api/v1/basket/optimize') return send(res, 200, await optimizeBasket(requestList(input), activeCatalog, activeProvider));
     if (url.pathname === '/api/v1/dialog/recalculate') return send(res, 200, await recalculateQuantity(input, activeCatalog, activeProvider));
+    if (url.pathname === '/api/v1/batch/semantic') return send(res,200,await semanticBatch(input,activeCatalog,activeProvider));
     if (url.pathname === '/api/v1/batch') {
       return send(res, 200, await officialBatch(input, activeCatalog, activeProvider));
     }

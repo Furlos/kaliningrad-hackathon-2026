@@ -74,6 +74,20 @@ export async function conversationTurn(input, catalog, provider) {
   } else {
     const parts = splitNaturalLanguageNeeds(message);
     const needs = parts.filter(isCompleteNeed);
+    // Full semantic provider must see a single natural-language request even
+    // when the local number parser cannot resolve its quantity.
+    if (!needs.length && parts.length===1 && !context.pending_text && !context.items.length && typeof provider.extractMany==='function' && detectCategory(message)) {
+      const spec=await provider.extract({text:message});
+      if(spec.category && !spec.invalidQuantity && spec.quantityMicros>0n){
+        context.items.push({request_id:randomUUID(),text:message});
+        context.pending_text='';
+      }else{
+        context.pending_text=message;
+        return {...clarificationResponse(context,message,'Уточните количество и обязательные характеристики товара.'),provider:spec.source};
+      }
+    }
+    if(context.items.length && !needs.length && parts.length===1 && context.items.at(-1)?.text===message && !context.pending_text) { /* already extracted */ }
+    else
     if (needs.length === parts.length && needs.length > 0) {
       if (context.items.length + needs.length > 24) throw new Error('Conversation basket supports at most 24 items');
       context.items.push(...needs.map((text) => ({ request_id: randomUUID(), text })));

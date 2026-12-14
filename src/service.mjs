@@ -192,3 +192,21 @@ export async function bulkBatch(requests, catalog, cancelled = () => false) {
   }
   return { answers, errors, provider:'rules' };
 }
+
+
+// Diagnostic batch: one bounded provider call, with explicit per-row provenance.
+export async function semanticBatch(requests,catalog,provider){
+ if(!Array.isArray(requests)||!requests.length||requests.length>8)throw new Error('semantic batch must contain 1–8 requests');
+ const ids=new Set();
+ for(const request of requests){assertId(request?.request_id);assertText(request?.text);if(ids.has(request.request_id))throw new Error('Duplicate request_id: '+request.request_id);ids.add(request.request_id);}
+ const answers=[],errors=[],provenance=[];
+ const specs=typeof provider.extractMany==='function'?await provider.extractMany(requests):await Promise.all(requests.map(async r=>{try{return await provider.extract(r);}catch{return null;}}));
+ for(let i=0;i<requests.length;i++){
+  const r=requests[i],spec=specs[i];
+  const source=spec?.source??'unresolved';
+  provenance.push({request_id:r.request_id,source});
+  if(!spec||spec.invalidQuantity||!spec.quantityMicros||spec.quantityMicros<=0n){errors.push({request_id:r.request_id,message:'Не удалось определить количество.'});continue;}
+  answers.push(makeResult(r.request_id,spec,chooseOffer(spec,catalog)));
+ }
+ return {answers,errors,provenance,provider:'semantic'};
+}
