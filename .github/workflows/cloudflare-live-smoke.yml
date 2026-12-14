@@ -10,30 +10,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify live public API and actual inference
+      - name: Verify native Cloudflare and public preview
         shell: bash
         run: |
           python3 - <<'PY'
           import json, urllib.request, time
           base = 'https://autosnab-ai-cloudflare-test.onrender.com/api/v1'
+          origin='https://autosnab-ai-preview.onrender.com'
           def call(path, body=None, timeout=30):
-              data = None if body is None else json.dumps(body, ensure_ascii=False).encode()
-              req = urllib.request.Request(base + path, data=data, headers={'Content-Type':'application/json','Origin':'https://quiet-comet-99e90332.space.sea-ailab.ru'})
+              data=None if body is None else json.dumps(body,ensure_ascii=False).encode()
+              req=urllib.request.Request(base+path,data=data,headers={'Content-Type':'application/json','Origin':origin})
               with urllib.request.urlopen(req,timeout=timeout) as res:
+                  assert res.headers.get('Access-Control-Allow-Origin') == origin, 'CORS origin mismatch'
                   return json.load(res)
-          health = call('/health', timeout=100)
-          print('Health:',json.dumps(health,ensure_ascii=False),flush=True)
-          started=time.monotonic()
-          quote = call('/quote',{'request_id':'live-smoke-milk','text':'12 л молока пастеризованного 3,2%'})
-          print('Quote:',json.dumps({k:quote.get(k) for k in ['status','offer_id','packs','quantity','total_rub','provider']},ensure_ascii=False),'latency_ms',round((time.monotonic()-started)*1000),flush=True)
-          started=time.monotonic()
-          basket=call('/conversation/turn',{'message':'12 л молока пастеризованного 3,2% и 45 яиц С1'})
-          result=basket.get('basket') or {}
-          print('Basket:',json.dumps({'status':basket.get('status'),'total_rub':result.get('total_rub'),'provider':result.get('provider'),'offers':[x.get('offer_id') for x in result.get('lines',[])]},ensure_ascii=False),'latency_ms',round((time.monotonic()-started)*1000),flush=True)
-          assert health.get('status')=='ok'
-          assert quote.get('status')=='exact' and quote.get('total_rub')==1056
+          for attempt in range(12):
+              try:
+                  health=call('/health',timeout=30)
+                  routes=health.get('ai',{}).get('routes',[])
+                  if routes and 'last_result' in routes[0]: break
+              except Exception: pass
+              time.sleep(5)
+          else: raise RuntimeError('Native deployment not ready')
+          print('Health before:',json.dumps(health,ensure_ascii=False),flush=True)
+          checks=[]
+          start=time.monotonic()
+          q=call('/quote',{'request_id':'live-butter','text':'750 г сливочного масла 82,5%'})
+          print('Butter:',json.dumps({k:q.get(k) for k in ['status','offer_id','quantity','total_rub','provider']},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
+          checks.append(q.get('provider',''))
+          assert q.get('offer_id')=='P022' and q.get('total_rub')==920
+          start=time.monotonic()
+          b=call('/conversation/turn',{'message':'12 л молока пастеризованного 3,2% и 45 яиц С1'})
+          result=b.get('basket') or {}
+          print('Basket:',json.dumps({'status':b.get('status'),'total_rub':result.get('total_rub'),'provider':result.get('provider'),'offers':[x.get('offer_id') for x in result.get('lines',[])]},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
+          checks.append(result.get('provider',''))
           assert result.get('total_rub')==1980
-          sources=[quote.get('provider') or '',result.get('provider') or '']
-          assert any('llm:cloudflare:' in x for x in sources), 'Live inference not confirmed: fallback or cache only'
-          print('PASS: live Cloudflare provenance and deterministic totals confirmed')
+          start=time.monotonic()
+          q2=call('/quote',{'request_id':'live-colloquial','text':'10 кило курицы'})
+          print('Colloquial:',json.dumps({k:q2.get(k) for k in ['status','offer_id','quantity','total_rub','provider']},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
+          checks.append(q2.get('provider',''))
+          print('Health after:',json.dumps(call('/health'),ensure_ascii=False),flush=True)
+          assert q2.get('status')=='exact' and q2.get('quantity')==10
+          with urllib.request.urlopen(origin,timeout=30) as res:
+              html=res.read().decode()
+              assert res.status==200 and 'assets/' in html
+          print('Preview HTML and CORS: OK',flush=True)
+          assert all('llm:cloudflare:' in x or 'llm-cache:cloudflare:' in x for x in checks), 'Some results used only rules'
+          assert any('llm:cloudflare:' in x for x in checks), 'No live inference confirmed'
+          print('PASS: native Cloudflare inference and deterministic totals confirmed')
           PY
