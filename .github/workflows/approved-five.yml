@@ -1,0 +1,19 @@
+name: Approved five difficult requests
+on:
+  push:
+    branches: [qa-approved-five]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/approved-five-live.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: approved-five-report
+          path: approved-five-report.json
