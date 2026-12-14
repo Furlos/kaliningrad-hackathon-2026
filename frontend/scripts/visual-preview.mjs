@@ -12,11 +12,20 @@ try {
   await page.waitForTimeout(500);
   console.log('SCENE',name,await page.locator('.supply-scene').getAttribute('data-scene'));
   await page.screenshot({path:'design-captures/'+name+'-hero.png'});
-  await page.locator('#how').scrollIntoViewIfNeeded();await page.waitForTimeout(750);
+  await page.locator('#how').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));await page.waitForTimeout(750);
   await page.getByRole('tab',{name:/03 \/ Закупка/}).click();await page.waitForTimeout(500);await page.screenshot({path:'design-captures/'+name+'-workflow.png'});
-  await page.locator('#capabilities').scrollIntoViewIfNeeded();await page.waitForTimeout(750);await page.screenshot({path:'design-captures/'+name+'-features.png'});
+  await page.locator('#capabilities').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));await page.waitForTimeout(750);await page.screenshot({path:'design-captures/'+name+'-features.png'});
   await page.goto(url+'/app',{waitUntil:'domcontentloaded'});await page.getByRole('heading',{name:'Рабочая область закупки'}).waitFor({timeout:30000});
+  await page.getByText('Backend API · rules',{exact:true}).first().waitFor({timeout:30000});
   await page.screenshot({path:'design-captures/'+name+'-cabinet.png'});
+  await page.getByRole('button',{name:/Нужно 12 л пастеризованного молока/}).first().click();
+  await page.getByText('1 980 ₽',{exact:true}).first().waitFor({timeout:30000});
+  await page.waitForTimeout(700);
+  await page.screenshot({path:'design-captures/'+name+'-calculated.png'});
+  await page.reload();await page.getByText('1 980 ₽',{exact:true}).first().waitFor({timeout:30000});
+  await page.goto(url+'/app?auth=register');await page.getByRole('dialog',{name:'Личный кабинет'}).waitFor({timeout:30000});
+  await page.screenshot({path:'design-captures/'+name+'-register.png'});
+  console.log('WORKSPACE_OK',name);
   await page.close();
  }
 }finally{await browser.close();}
