@@ -1,5 +1,6 @@
 import { decimalToMicros } from './catalog.mjs';
 import { normalizeText } from './normalize.mjs';
+import { normalizeNumberWords } from './number-words.mjs';
 
 const unitToBase = new Map([
   ['кг', ['kg', 1n]], ['кило', ['kg', 1n]], ['килограмм', ['kg', 1n]], ['килограмма', ['kg', 1n]], ['килограммов', ['kg', 1n]], ['kg', ['kg', 1n]],
@@ -28,7 +29,7 @@ export function normalizeUnitAmount(value, rawUnit) {
 /** A per-pack size is not the total demand. Only explicit packaging wording
  * (or "по N grams/litres") creates this mandatory constraint. */
 function packagingMatches(normalized) {
-  const marker = '(?:пачк[\\p{L}]*|упаковк[\\p{L}]*|фасовк[\\p{L}]*|пакет[\\p{L}]*|бутылк[\\p{L}]*|коробк[\\p{L}]*)';
+  const marker = '(?:пачк[\\p{L}]*|мешк[\\p{L}]*|лотк[\\p{L}]*|ящик[\\p{L}]*|канистр[\\p{L}]*|монолит[\\p{L}]*|блок[\\p{L}]*|короб[\\p{L}]*|упаковк[\\p{L}]*|фасовк[\\p{L}]*|пакет[\\p{L}]*|бутылк[\\p{L}]*|коробк[\\p{L}]*)';
   const prefix = new RegExp('(?<![\\p{L}\\p{N}])(?:' + marker + '\\s*(?:по\\s+|весом\\s+|объемом\\s+)?|по\\s+)' + amount + '\\s*(' + unitAlternation + ')(?![\\p{L}])', 'giu');
   const suffix = new RegExp('(?<![\\p{L}\\p{N}])' + amount + '\\s*(' + unitAlternation + ')(?![\\p{L}])\\s+в\\s+' + marker + '(?![\\p{L}])', 'giu');
   const forward = [...normalized.matchAll(prefix)];
@@ -57,7 +58,7 @@ export function stripPackSizes(text) {
 }
 
 export function parseQuantity(text) {
-  const normalized = stripPackSizes(text);
+  const normalized = stripPackSizes(normalizeNumberWords(normalizeText(text)));
   const after = normalized.match(afterNumber);
   const before = after ? null : normalized.match(beforeNumber);
   if (!after && !before) return null;

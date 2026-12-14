@@ -1,4 +1,6 @@
 import { normalizeText } from './normalize.mjs';
+import { normalizeNumberWords } from './number-words.mjs';
+import { requestPolarity, positiveCategoryText } from './semantic-polarity.mjs';
 import { parseQuantity, parsePackConstraint, stripPackSizes } from './units.mjs';
 
 export const CATEGORIES = [
@@ -8,16 +10,16 @@ export const CATEGORIES = [
 
 export function detectCategory(input) {
   const text = normalizeText(input);
-  if (/сливочн[\p{L}]* масл[\p{L}]*|масл[\p{L}]* сливочн[\p{L}]*/u.test(text)) return 'Масло сливочное';
-  if (/томат|помидор/u.test(text)) return 'Томаты';
+  if (/сливочн[\p{L}]* масл[\p{L}]*|масл[\p{L}]* сливочн[\p{L}]*|спред|сливочн[\p{L}]*\s+\d/u.test(text)) return 'Масло сливочное';
+  if (/томат|помидор|черри/u.test(text)) return 'Томаты';
   if (/сливк/u.test(text)) return 'Сливки';
   if (/моцарелл|сулугуни|сырн[\p{L}]* продукт|сыр/u.test(text)) return 'Сыр';
   if (/масло|подсолнечн|оливков|рафинированн|нерафинированн/u.test(text)) {
     if (/молок|сливочн/u.test(text)) return null;
     return 'Масло растительное';
   }
-  if (/молок|молоч|овсян[\p{L}]* напит/u.test(text)) return 'Молоко';
-  if (/мук/u.test(text)) return 'Мука';
+  if (/молок|молоч|овсян[\p{L}]* напит|пастериз/u.test(text)) return 'Молоко';
+  if (/мук|ржан|пшен/u.test(text)) return 'Мука';
   if (/яйц|яиц/u.test(text)) return 'Яйца';
   if (/курин|куриц|грудк|индейк|индюш/u.test(text)) return 'Курица';
   if (/рис/u.test(text)) return 'Рис';
@@ -101,7 +103,7 @@ export function extractAttributes(input, category, { request = false } = {}) {
       if (/для взбив/u.test(text)) attributes.use = 'whipping';
       break;
     case 'Сыр':
-      if (/сырн\w* продукт/u.test(text)) attributes.kind = 'cheese_product';
+      if (/сырн[\p{L}]* продукт/u.test(text)) attributes.kind = 'cheese_product';
       else if (/моцарелл/u.test(text)) attributes.kind = 'mozzarella';
       else if (/сулугуни/u.test(text)) attributes.kind = 'suluguni';
       if (/для пицц|пицца/u.test(text)) attributes.use = 'pizza';
@@ -130,38 +132,17 @@ const UNSUPPORTED_MARKERS = [
 ];
 
 export function extractRequestSemantics(text) {
-  const normalized = normalizeText(text);
-  const category = detectCategory(normalized);
-  const strictText = normalized
-    .replace(/(?<![\p{L}\p{N}])(?:можно|допускаю|разрешаю)(?:\s+и)?\s+(?:заморож[\p{L}]*|кругл[\p{L}]*)/gu, ' ')
-    .replace(/(?<![\p{L}\p{N}])(?:не|нельзя)\s+(?:заморож[\p{L}]*|кругл[\p{L}]*)/gu, ' ');
-  const attributes = category ? extractAttributes(strictText, category, { request: true }) : {};
-  const negativeAttributes = {};
-  const allowedSubstitutions = {};
-
-  if (category === 'Курица') {
-    if (/не\s+(?:заморож|замороз)|нельзя\s+(?:заморож|замороз)|без\s+заморож/u.test(normalized)) {
-      attributes.state = 'chilled';
-      negativeAttributes.state = ['frozen'];
-    }
-    if (/можно\s+(?:и\s+)?заморож|допускаю\s+(?:и\s+)?заморож|разрешаю\s+(?:и\s+)?заморож/u.test(normalized)) {
-      allowedSubstitutions.state = ['frozen'];
-    }
-  }
-  if (category === 'Томаты') {
-    if (/не\s+кругл|нельзя\s+кругл/u.test(normalized)) negativeAttributes.shape = ['round'];
-    if (/можно\s+(?:и\s+)?кругл|допускаю\s+(?:и\s+)?кругл|разрешаю\s+(?:и\s+)?кругл/u.test(normalized)) {
-      allowedSubstitutions.shape = ['round'];
-    }
-  }
-
-  const unresolvedConstraints = UNSUPPORTED_MARKERS.filter((pattern) => pattern.test(normalized)).map((pattern) => pattern.source);
-  const packConstraint = parsePackConstraint(text);
+  const normalized = normalizeNumberWords(normalizeText(text));
+  const category = detectCategory(positiveCategoryText(text)) ?? detectCategory(normalized);
+  const local = requestPolarity(text, category);
+  const attributes = category ? extractAttributes(local.positiveText, category, { request:true }) : {};
+  for (const key of local.touched) delete attributes[key];
+  Object.assign(attributes,local.attributes);
+  const negativeAttributes = local.negativeAttributes;
+  const allowedSubstitutions = local.allowedSubstitutions;
+  const unresolvedConstraints = [...UNSUPPORTED_MARKERS.filter(pattern=>pattern.test(normalized)).map(pattern=>pattern.source),...local.unresolvedConstraints];
+  const packConstraint = parsePackConstraint(local.positiveText);
   if (packConstraint?.ambiguous) unresolvedConstraints.push('ambiguous_pack_size');
-  const negativePermission = /не\s+(?:можно|разрешаю)|нельзя\s+(?:заморож|кругл)/u.test(normalized);
-  if (negativePermission) {
-    for (const key of Object.keys(allowedSubstitutions)) delete allowedSubstitutions[key];
-  }
 
   return { category, attributes, negativeAttributes, allowedSubstitutions, unresolvedConstraints, ...(packConstraint && !packConstraint.ambiguous ? { packConstraint } : {}) };
 }

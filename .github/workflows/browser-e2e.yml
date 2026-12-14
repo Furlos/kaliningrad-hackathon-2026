@@ -2,7 +2,7 @@ name: AutoSnab browser E2E
 
 on:
   push:
-    branches: [integration, main, ai-integration, deploy-ai-test-0917b70]
+    branches: [integration, main, ai-integration, deploy-ai-test-0917b70, semantic-v2]
   pull_request:
     branches: [main]
   workflow_dispatch:
