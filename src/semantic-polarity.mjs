@@ -53,7 +53,7 @@ function observations(input,category){
    const neg=deniedPermission||prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
    // A preferred value mentioned inside the shortage condition is not
    // another substitute: "замороженная допустима при нехватке охлажденной".
-   const shortageReference=/(?:^|\s)(?:при\s+(?:нехватке|недостатке)|в\s+случае\s+(?:нехватки|недостатка)|если\s+нет)\s+(?:\p{L}+\s+){0,2}$/u.test(immediateBefore);
+   const shortageReference=/(?:^|\s)(?:при\s+(?:нехватке|недостатке)|в\s+случае\s+(?:нехватки|недостатка)|если\s+нет)\s+(?:(?!можно|допуска|допустим|разреш)\p{L}+\s+){0,2}$/u.test(immediateBefore);
    const allowed=!neg&&!shortageReference&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
   }
