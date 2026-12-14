@@ -16,3 +16,6 @@ benchmark-results/
 ollama_models/
 __pycache__/
 *.py[cod]
+
+frontend/playwright-report/
+frontend/test-results/
