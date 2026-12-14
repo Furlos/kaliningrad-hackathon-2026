@@ -1,0 +1,182 @@
+[
+  {
+    "request": {
+      "request_id": "HOLDOUT01",
+      "text": "На порционку 2,7 кг сливочного масла 82,5 процента, только пачки по 180 г. Крупные пачки не нужны."
+    },
+    "expected": {
+      "request_id": "HOLDOUT01",
+      "status": "exact",
+      "offer_id": "P021",
+      "packs": 15,
+      "quantity": 2.7,
+      "unit": "kg",
+      "total_rub": 2835
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT02",
+      "text": "Из молока для каш возьмите 13 литров пастеризованного 2,5%, овсяное не нужно."
+    },
+    "expected": {
+      "request_id": "HOLDOUT02",
+      "status": "exact",
+      "offer_id": "P014",
+      "packs": 13,
+      "quantity": 13,
+      "unit": "l",
+      "total_rub": 1066
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT03",
+      "text": "45 штук яиц куриных C1, обязательно лотки по 30 шт. Не коробки."
+    },
+    "expected": {
+      "request_id": "HOLDOUT03",
+      "status": "exact",
+      "offer_id": "P042",
+      "packs": 2,
+      "quantity": 60,
+      "unit": "pcs",
+      "total_rub": 600
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT04",
+      "text": "Для гриля 24,5 кг филе куриной грудки охлажденного. Только если охлажденного нет в достаточном количестве, можно замороженное."
+    },
+    "expected": {
+      "request_id": "HOLDOUT04",
+      "status": "analog",
+      "offer_id": "P063",
+      "packs": 5,
+      "quantity": 25,
+      "unit": "kg",
+      "total_rub": 7500
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT05",
+      "text": "26 кг сливовидных свежих томатов; круглые допустимы только при нехватке сливовидных."
+    },
+    "expected": {
+      "request_id": "HOLDOUT05",
+      "status": "exact",
+      "offer_id": "P052",
+      "packs": 6,
+      "quantity": 30,
+      "unit": "kg",
+      "total_rub": 4740
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT06",
+      "text": "Одиннадцать литров молочных сливок 33 процента, фасовка по 500 мл, другие упаковки не брать."
+    },
+    "expected": {
+      "request_id": "HOLDOUT06",
+      "status": "no_match",
+      "offer_id": null,
+      "packs": null,
+      "quantity": null,
+      "unit": "l",
+      "total_rub": null
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT07",
+      "text": "Девять с половиной килограммов круглозерного риса, пропаренный и длиннозерный не подходят."
+    },
+    "expected": {
+      "request_id": "HOLDOUT07",
+      "status": "exact",
+      "offer_id": "P102",
+      "packs": 2,
+      "quantity": 10,
+      "unit": "kg",
+      "total_rub": 1020
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT08",
+      "text": "Для капрезе 3,6 кг моцареллы в рассоле, не блок для пиццы."
+    },
+    "expected": {
+      "request_id": "HOLDOUT08",
+      "status": "exact",
+      "offer_id": "P083",
+      "packs": 29,
+      "quantity": 3.625,
+      "unit": "kg",
+      "total_rub": 3480
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT09",
+      "text": "Надо сливочное масло 72,5%, 2,1 кг; спред и 82,5% исключить."
+    },
+    "expected": {
+      "request_id": "HOLDOUT09",
+      "status": "exact",
+      "offer_id": "P024",
+      "packs": 3,
+      "quantity": 3,
+      "unit": "kg",
+      "total_rub": 2130
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT10",
+      "text": "Не пастеризованное обычное, а ультрапастеризованное молоко 3,2 процента, 6 литров."
+    },
+    "expected": {
+      "request_id": "HOLDOUT10",
+      "status": "exact",
+      "offer_id": "P013",
+      "packs": 6,
+      "quantity": 6,
+      "unit": "l",
+      "total_rub": 546
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT11",
+      "text": "14 кг пшеничной муки первого сорта, высший сорт не нужен."
+    },
+    "expected": {
+      "request_id": "HOLDOUT11",
+      "status": "exact",
+      "offer_id": "P034",
+      "packs": 3,
+      "quantity": 15,
+      "unit": "kg",
+      "total_rub": 735
+    }
+  },
+  {
+    "request": {
+      "request_id": "HOLDOUT12",
+      "text": "3,2 кг охлажденного филе индейки, куриную грудку не брать."
+    },
+    "expected": {
+      "request_id": "HOLDOUT12",
+      "status": "exact",
+      "offer_id": "P065",
+      "packs": 2,
+      "quantity": 4,
+      "unit": "kg",
+      "total_rub": 1960
+    }
+  }
+]

@@ -1,0 +1,21 @@
+name: Semantic v2 live evaluation
+on:
+  push:
+    branches: [qa-semantic-v2-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Evaluate actual Cloudflare with unseen requests
+        run: |
+          python3 scripts/live-semantic-eval.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semantic-v2-live-report
+          path: live-semantic-report.json
