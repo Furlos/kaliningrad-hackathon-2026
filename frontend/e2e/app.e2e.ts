@@ -49,6 +49,7 @@ test('rejects partial basket when stock is insufficient and recovers on a follow
   await ask(page, '1000 литров пастеризованного молока 3,2% и 45 яиц С1');
   await expect(page.getByText('no_compatible_in_stock_offer').first()).toBeVisible();
   await page.getByRole('button', { name: /Новая заявка/ }).click();
+  await page.getByRole('button', { name: 'Одна позиция' }).click();
   await ask(page, '1 л пастеризованного молока 3,2%');
   await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
 });
@@ -107,6 +108,7 @@ test('cancels a delayed request and restores operation after a transient API fai
   await ask(page, '1 л молока пастеризованного 3,2%');
   await expect(page.getByText(/Не удалось связаться с backend/).first()).toBeVisible();
   await page.unroute('**/api/v1/conversation/turn');
+  await page.getByRole('button', { name: 'Одна позиция' }).click();
   await ask(page, '1 л молока пастеризованного 3,2%');
   await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
 });
