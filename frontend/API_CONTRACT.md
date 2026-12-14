@@ -42,3 +42,7 @@ Backend responses separate `requested_quantity`, `fulfilled_quantity` and `surpl
 The mock adapter uses `src/data/catalog.json`, official example request/answer JSON, official supplier IDs, and the supplied tariffs: S1 600/200 ₽, S2 600/350 ₽, S3 1000/0 ₽, S4 1000/300 ₽, S5 0/0 ₽. It handles known prepared single-item examples, the specified control basket, explicit clarification cases, comparison fixtures, and an intentional API error demo. Unknown scenarios return unsupported/error states; the mock does not calculate prices or infer offer eligibility.
 
 History is behind a small localStorage repository boundary in the UI and can be replaced by a server repository when the backend exposes history endpoints. Guest access remains available. Login and registration are clearly marked demo screens; passwords are never persisted.
+
+## Current account release
+
+Account requests are same-origin /api/v1/account/* with cookie session; workspace persists in PostgreSQL or local SQLite, not localStorage. See ../ACCOUNTS.md and ../API.md. Public demo uses a single Node server for frontend and API.

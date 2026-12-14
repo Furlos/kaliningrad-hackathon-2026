@@ -1,22 +1,36 @@
-# Архитектура ядра
+# Архитектура
 
-Поток одного независимого запроса:
+```mermaid
+flowchart TD
+ UI["frontend: React/Vite"] --> HTTP["src/server.mjs"]
+ HTTP --> AC["src/accounts.mjs"]
+ AC --> DB["PostgreSQL / SQLite"]
+ HTTP --> S["src/service.mjs"]
+ S --> P["src/providers: Cloudflare / RulesProvider"]
+ P --> V["Валидация и нормализация"]
+ V --> M["matching + math"]
+ CAT["materials/catalog.json"] --> M
+ M --> B["basket-optimizer"]
+ B --> S
+```
 
-`JSON → AIProvider → нормализованная спецификация → проверка точного совпадения → разрешённые аналоги → целочисленная математика → лексикографический выбор → объяснение → JSON`
+## Ответственность модулей
 
-## Модули
+| Модуль | Назначение |
+|---|---|
+| frontend/src | Интерфейс, HTTP-адаптер, состояние и сохранение |
+| src/server.mjs | HTTP, статическая сборка, маршрутизация и ограничения |
+| src/accounts.mjs | Пользователи, сессии, сохранение с ревизиями |
+| src/conversation.mjs | Диалог и контекст закупки |
+| src/providers/ | Извлечение семантики и резервный режим |
+| src/products.mjs, semantic-polarity.mjs, units.mjs | Категории, свойства, разрешения, отрицания, количество |
+| src/matching.mjs, math.mjs | Проверка каталога, упаковки, остатки, цены |
+| modules/basket-optimizer/ | Оптимизация полной корзины с MOQ и доставкой |
+| materials/ | Официальные исходники |
+| test/, scripts/ | Проверки и бенчмарки |
 
-- `src/catalog.mjs` — чтение и валидация каталога, уникальность ID и фиксированная точность фасовок.
-- `src/normalize.mjs`, `src/units.mjs` — Unicode/NFKC, русские сокращения, морфология, десятичные разделители и перевод единиц в базовые.
-- `src/products.mjs`, `src/request-parser.mjs` — категории, характеристики, запреты и явные замены.
-- `src/providers/` — общий `AIProvider`, `RulesProvider`, `OpenAICompatibleProvider` и `AutoProvider` с резервным локальным парсером.
-- `src/matching.mjs` — атрибуты предложений, строгие ограничения и уровень `exact`/`analog`.
-- `src/math.mjs` — BigInt в микродолях базовой единицы, округление целых упаковок вверх, stock и цена всего заказа.
-- `modules/basket-optimizer/` — интегрированный branch-and-bound перебор корзин с общими запасами по офферу, MOQ и доставкой поставщика один раз.
-- `src/service.mjs`, `src/server.mjs` — прикладные сценарии и единый HTTP API; по умолчанию bind только на `127.0.0.1`.
-- `src/conversation.mjs` — деление списков по категориям/количествам, уточнения и quantity edits с client-carried context, безопасным при restart.
-- `scripts/benchmark-model.mjs` — live-comparison configured model на части открытого набора с coverage/latency/score.
-- `src/explain.mjs`, `src/batch.mjs`, `src/cli.mjs` — объяснения, независимая пакетная обработка и запись submission.
-- `test/` — Node.js встроенный тест runner, без внешних зависимостей.
+Модель не получает эталонные ответы, не назначает offer_id и не вычисляет стоимость. Правила каталога детерминированы: сначала точные совпадения, затем явно разрешённые аналоги; округление упаковок вверх, контроль остатка, минимальная стоимость и tie-break. Для корзины MOQ и доставка учитываются по поставщику.
 
-Итоговый `offer_id` никогда не выбирает модель. Расчёт, ограничения каталога, остатки, стоимость и tie-break выполняет детерминированный код. В режиме basket optimizer сначала решает задачу только точными кандидатами; разрешённые аналоги открываются при отсутствии полного exact-only решения. HTTP API ограничивает частоту вызовов по адресу клиента, размер тела и batch/cesta; провайдер ограничивает timeout и JSON-ответ. Разговоры не хранятся на сервере: клиент возвращает JSON context при следующем turn. Внешний ключ хранится только на сервере и исключён из Git. Ollama установка приостановлена. Статический frontend и backend размещаются отдельно по `SPACE.md`/`DEPLOYMENT.md`.
+Сессия на сервере хранит хеш случайного токена, cookie содержит сам токен. Пароли хешируются scrypt; снимок рабочей области хранится в БД с optimistic revision. Гостевой владелец может зарегистрироваться без потери истории. Backend и frontend обслуживаются одним origin. Локальный dev использует SQLite; размещённый сервер требует PostgreSQL.
+
+Подробности: [API](API.md), [ИИ](AI_USAGE.md), [аккаунты](ACCOUNTS.md), [запуск](DEPLOYMENT.md).

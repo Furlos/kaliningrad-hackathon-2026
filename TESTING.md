@@ -1,28 +1,33 @@
-# Проверка и запуск
-
-## Финальная ветка backend-final
-
-- `npm test`: **127/127** backend-тестов, включая расширенную suite optimizer **38/38**; 120 сравнений с исчерпывающим oracle остаются зелёными.
-- `npm run build --prefix frontend`: успешно; `npm test --prefix frontend`: **20/20**. Frontend в этой ветке не редактировался.
-- `node src/cli.mjs materials/examples.json /tmp/submission.json` + неизменённый `python3 materials/evaluate.py ...`: **60/60**.
-- Независимый semantic baseline: `node scripts/benchmark-semantic.mjs --provider=rules --limit=12 --repeats=2`; измерено 10/12 exact, 24/24 успешных извлечений, 12/12 стабильных фраз, среднее 1 мс, p95 3 мс в контейнере.
-- Live LLM benchmark не выполнен: API-ключ отсутствует. HTTP mocks, категория-восстановление и simulated upstream outage проверяют кодовые пути, но не считаются модельным вызовом.
-- Stress: 24 needs × 8 равноденежных предложений — менее 20 мс в локальных прогонах; отдельный тест подтверждает жёсткий search-node limit и ошибку без частичного результата.
-- Интеграционный Playwright E2E: **2/12** на актуальной integration. Остальные проверки блокируются UI селекторами/ожидаемыми строками (излишек отображается как `0.25 kg`, mobile-контролы скрыты, текст no-feasible-basket отличается от ожидания теста); исходники frontend в backend-final не редактировались. Диалог изменения количества теперь отдельно покрыт backend unit test.
-
-Нужны Node.js 24+ и Python 3.9+ для официального оценщика. npm-зависимостей нет.
+# Проверки
 
 ```bash
+npm install
+npm test
 node src/cli.mjs materials/examples.json submission.json
 python3 materials/evaluate.py materials/example_answers.json submission.json
-node --test
-(cd modules/basket-optimizer && node --test)
+node scripts/benchmark-blind-100.mjs
+npm run build
+npm test --prefix frontend
+cd frontend
+npx playwright install chromium
+npx playwright test
 ```
 
-Официальный `evaluate.py` дал 60/60 на 24 открытых запросах. Текущий полный прогон: 127/127 backend Node-тестов, включая 38/38 optimizer tests. В suite входят P043 90-яичный control, multi-item/natural-language challenges, диалоговые уточнения, rate limit/HTTP API, provider validation и 120 oracle-сверок перебора. Эталонные ответы используются тестами/evaluator, никогда — рабочим алгоритмом.
+Для теста реального PostgreSQL задайте TEST_DATABASE_URL (в CI используется отдельный контейнер). Не направляйте тесты на пользовательскую production-базу.
 
-Для запуска API: `cp .env.example .env`, при необходимости заполнить серверный ключ, затем `npm run start`. Базовый provider — RulesProvider; внешний вызов включается через `AI_PROVIDER=auto` или `openai-compatible`. Для локального baseline `node scripts/benchmark-semantic.mjs --provider=rules --limit=12 --repeats=2`; после добавления реального ключа сравнить модель командой из `AI_USAGE.md`. Live endpoint не тестировался без ключа; mocks не выдаются за inference.
+## Результаты принятой сборки beb2fc3
 
-Дополнительные проверки охватывают units, десятичные разделители, кириллические/латинские коды, морфологию, неизвестные атрибуты, запреты/явные замены, stock, общую стоимость закупки, MOQ/доставку, независимые запросы, равную цену, 12 synthetic multi-item challenges, диалоговые контексты, пересчёт количества, rate limits и валидацию AI-ответа.
+- 149/149 backend, 23/23 frontend; [CI](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49402581832).
+- 60/60 по неизменённому evaluate.py на 24 открытых примерах; также 60/60 в режиме router без ключей.
+- 100/100 на известном семантическом регрессионном наборе после исправлений.
+- 19 браузерных тестов пройдено, 1 намеренно пропущен (дублирующий мобильный сценарий в desktop); [E2E](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49402581802).
+- Публичные API-проверки PostgreSQL, secure cookie, регистрация, вход, выход, изоляция, CSRF, ревизии, каталог и расчёт прошли; браузерные проверки 3/4, desktop не дождался ответа за 10 секунд, мобильный сценарий и оба фильтра прошли. [Публичный QA](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49404715209). Реальный перезапуск облачного сервера отдельно не проверялся; restart PostgreSQL проверен в CI.
+- Пользователь вручную принял рабочую версию после контрольных запросов.
 
-Открытые 24 запроса не гарантируют результат закрытых финальных запросов. До выдачи заданий evaluator запускался только на предоставленном открытом наборе.
+## Нагрузка и ИИ
+
+На предшествующей сборке 9b41eb4 публичный RulesProvider обработал 12 000 заявок за 17,12 с без внешнего инференса ([лог](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49382052775)). Отдельный пользовательский файл из 12 000 строк дал 100% совпадений по семи полям с эталоном. Это синтетические семейства запросов, не 12 000 независимых сложных фраз.
+
+Предыдущие новые запросы 12/12 (3 принятых ответа LLM, 9 fallback), затем 4/5 и 1/5 на особо сложных формулировках. Не выдаём fallback за модельный ответ. Незнакомые исправления внутри фразы, сложение количеств и редкие условные конструкции остаются ограничением. Закрытые запросы организаторов неизвестны.
+
+Для независимой проверки модели см. AI_USAGE.md. Эталонные ответы не используются рабочим алгоритмом.
