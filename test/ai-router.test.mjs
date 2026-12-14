@@ -142,3 +142,21 @@ test('colloquial kilo is a supported mass unit', async () => {
   assert.equal(spec.quantityMicros, 10_000_000n);
   assert.equal(spec.unit, 'kg');
 });
+
+
+test('Cloudflare compact extraction cannot remove fat or package constraints', async (t) => {
+  const original=globalThis.fetch;
+  globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:{category:'Масло сливочное',quantity:10,unit:'kg'}}}),{status:200});
+  t.after(()=>{globalThis.fetch=original});
+  const router=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
+    CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+  const text='масло сливочноле 82 5 10 кг пачками 180 грам';
+  const spec=await router.extract({text});
+  assert.match(spec.source,/^llm:cloudflare:/);
+  assert.equal(spec.attributes.fatPercent,82.5);
+  assert.equal(spec.packConstraint.quantityMicros,180_000n);
+  const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+  const result=await conversationTurn({message:text},catalog,router);
+  assert.equal(result.status,'no_feasible_basket');
+  assert.match(result.assistant_message,/7,2 кг/);
+});

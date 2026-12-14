@@ -131,6 +131,25 @@ export async function optimizeBasket(requests, catalog, provider) {
       return { ...line, requested_quantity: fromMicros(spec.quantityMicros), requested_unit: spec.unit, fulfilled_quantity: line.quantity, status: compatibility.level, substitutions: compatibility.mismatches, explanation: compatibility.level === 'analog' ? `Разрешённый аналог: ${compatibility.mismatches.map((m) => `${m.from} → ${m.to}`).join(', ')}` : 'Точное совпадение' };
     });
   }
+  if (result.status !== 'optimal') {
+    const details = [];
+    for (const [index, spec] of specs.entries()) {
+      if (!spec.packConstraint) continue;
+      const eligible = catalog.filter(offer => awaitlessMatching.classifyCompatibility(spec,offer).accepted);
+      const maximum = eligible.reduce((max,offer) => {
+        const stock = BigInt(offer.stock_packs) * offer.pack_quantity_micros;
+        return stock > max ? stock : max;
+      },0n);
+      const unit = {kg:'кг',l:'л',pcs:'шт'}[spec.unit] ?? spec.unit;
+      const pack = spec.packConstraint.unit === 'kg' && spec.packConstraint.quantityMicros < 1_000_000n
+        ? fromMicros(spec.packConstraint.quantityMicros)*1000 + ' г'
+        : fromMicros(spec.packConstraint.quantityMicros) + ' ' + ({kg:'кг',l:'л',pcs:'шт'}[spec.packConstraint.unit]);
+      const number = value => String(fromMicros(value)).replace('.',',');
+      if (!eligible.length) details.push('Нет подходящего предложения с обязательной фасовкой ' + pack + '.');
+      else if (maximum < spec.quantityMicros) details.push('Фасовка ' + pack + ': нужно ' + number(spec.quantityMicros) + ' ' + unit + ', доступно максимум ' + number(maximum) + ' ' + unit + ' у одного предложения. Другую фасовку без разрешения не подбираю.');
+    }
+    if (details.length) result.constraint_explanation = details.join(' ');
+  }
   const providers = [...new Set(specs.map((spec) => spec.source ?? provider.constructor.name))];
   return { ...result, provider: providers.join(',') || provider.constructor.name };
 }

@@ -1,4 +1,5 @@
 import { normalizeText } from './normalize.mjs';
+import { parseQuantity, parsePackConstraint, stripPackSizes } from './units.mjs';
 
 export const CATEGORIES = [
   'Молоко', 'Масло сливочное', 'Мука', 'Яйца', 'Томаты',
@@ -23,7 +24,23 @@ export function detectCategory(input) {
   return null;
 }
 
-function percentage(text, category) {
+function percentage(text, category, request = false) {
+  if (request && ['Молоко','Сливки','Масло сливочное'].includes(category)) {
+    // Decimal punctuation is often omitted in chat. First remove total quantity
+    // and packaging so that 180 g and 10 kg cannot become fat percentages.
+    let remaining = stripPackSizes(text);
+    const quantity = parseQuantity(remaining);
+    if (quantity) {
+      const amount = quantity.rawAmount.replaceAll('.', '\\.');
+      const unit = quantity.rawUnit;
+      remaining = remaining.replace(new RegExp('(?<![\\p{L}\\p{N}.])' + amount + '\\s*' + unit + '(?![\\p{L}])','u'),' ');
+      remaining = remaining.replace(new RegExp('(?<![\\p{L}\\p{N}])' + unit + '\\s*' + amount + '(?![\\p{L}\\p{N}.])','u'),' ');
+    }
+    const spaced = remaining.match(/(?<![\p{L}\p{N}.])(\d{1,2})\s+(\d)(?![\p{L}\p{N}.])/u);
+    if (spaced) return Number(spaced[1] + '.' + spaced[2]);
+    const decimal = remaining.match(/(?<![\p{L}\p{N}.])(\d{1,2}\.\d+)(?![\p{L}\p{N}.])/u);
+    if (decimal) return Number(decimal[1]);
+  }
   const match = text.match(/(\d+(?:\.\d+)?)\s*(?:%|процент(?:а|ов)?(?:\s|$))/u);
   if (match) return Number(match[1]);
   if (category === 'Молоко' || category === 'Сливки') {
@@ -41,7 +58,7 @@ function eggGrade(text) {
 export function extractAttributes(input, category, { request = false } = {}) {
   const text = normalizeText(input);
   const attributes = {};
-  const fat = percentage(text, category);
+  const fat = percentage(text, category, request);
   if (fat !== undefined && ['Молоко', 'Масло сливочное', 'Сливки'].includes(category)) attributes.fatPercent = fat;
 
   switch (category) {
@@ -139,12 +156,14 @@ export function extractRequestSemantics(text) {
   }
 
   const unresolvedConstraints = UNSUPPORTED_MARKERS.filter((pattern) => pattern.test(normalized)).map((pattern) => pattern.source);
+  const packConstraint = parsePackConstraint(text);
+  if (packConstraint?.ambiguous) unresolvedConstraints.push('ambiguous_pack_size');
   const negativePermission = /не\s+(?:можно|разрешаю)|нельзя\s+(?:заморож|кругл)/u.test(normalized);
   if (negativePermission) {
     for (const key of Object.keys(allowedSubstitutions)) delete allowedSubstitutions[key];
   }
 
-  return { category, attributes, negativeAttributes, allowedSubstitutions, unresolvedConstraints };
+  return { category, attributes, negativeAttributes, allowedSubstitutions, unresolvedConstraints, ...(packConstraint && !packConstraint.ambiguous ? { packConstraint } : {}) };
 }
 
 export function productAttributesForOffer(offer) {

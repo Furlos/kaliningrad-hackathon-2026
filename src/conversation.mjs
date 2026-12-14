@@ -104,7 +104,7 @@ export async function conversationTurn(input, catalog, provider) {
   const basket = await optimizeBasket(context.items, catalog, provider);
   const assistantMessage = basket.status === 'optimal'
     ? `Корзина пересчитана: ${basket.lines.length} позиций, итог ${basket.total_rub} ₽.`
-    : 'Полную корзину по текущим ограничениям собрать не удалось. Уточните количество, характеристики или допустимую замену.';
+    : basket.constraint_explanation ?? 'Полную корзину по текущим ограничениям собрать не удалось. Уточните количество, характеристики или допустимую замену.';
   appendHistory(context, message, assistantMessage);
   return { status: basket.status === 'optimal' ? 'updated' : 'no_feasible_basket', assistant_message: assistantMessage, context, basket };
 }

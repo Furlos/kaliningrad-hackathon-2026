@@ -132,6 +132,7 @@ export class OpenAICompatibleProvider extends AIProvider {
     spec.negativeAttributes = semantic.negativeAttributes;
     if (spec.unresolvedConstraints.some((value) => !semantic.unresolvedConstraints.includes(value))) throw new Error('Provider invented an unresolved constraint');
     spec.unresolvedConstraints = semantic.unresolvedConstraints;
+    if (semantic.packConstraint) spec.packConstraint = semantic.packConstraint;
     return spec;
   }
 }

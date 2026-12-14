@@ -15,6 +15,7 @@ export function parseRequestRules(request) {
     negativeAttributes: semantic.negativeAttributes,
     allowedSubstitutions: semantic.allowedSubstitutions,
     unresolvedConstraints: semantic.unresolvedConstraints,
+    ...(semantic.packConstraint ? { packConstraint: semantic.packConstraint } : {}),
     source: 'rules',
   };
 }

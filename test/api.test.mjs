@@ -204,3 +204,26 @@ test('auto provider uses RulesProvider after a configured upstream outage', asyn
   assert.equal(spec.quantityMicros, 1_000_000n);
   assert.match(spec.providerError, /simulated upstream outage/);
 });
+
+
+test('spaced fat percentage and mandatory pack size never silently fall back to larger packs', async () => {
+  const text = 'масло сливочноле 82 5 10 кг пачками 180 грам';
+  const spec = await rules.extract({text});
+  assert.equal(spec.attributes.fatPercent,82.5);
+  assert.equal(spec.quantityMicros,10_000_000n);
+  assert.equal(spec.packConstraint.quantityMicros,180_000n);
+  const quote = await quoteOne({request_id:'pack-stock',text},catalog,rules);
+  assert.equal(quote.status,'no_match');
+  const result = await optimizeBasket([{request_id:'pack-stock',text}],catalog,rules);
+  assert.equal(result.status,'no_feasible_basket');
+  assert.match(result.constraint_explanation,/7,2 кг/);
+  const smaller = await quoteOne({request_id:'pack-ok',text:'масло сливочное 82 5 5 кг пачками 180 грам'},catalog,rules);
+  assert.equal(smaller.offer_id,'P021');
+  assert.equal(smaller.packs,28);
+  assert.equal(smaller.total_rub,5292);
+  const compare = await compareOffers({text:'масло сливочное 82.5 5 кг фасовкой 180 г'},catalog,rules);
+  assert.deepEqual(compare.offers.map(x=>x.offer_id),['P021']);
+  const reordered = await quoteOne({request_id:'pack-first',text:'масло сливочное 82,5% в пачках по 180 г, нужно 5 кг'},catalog,rules);
+  assert.equal(reordered.offer_id,'P021');
+  assert.equal(reordered.packs,28);
+});

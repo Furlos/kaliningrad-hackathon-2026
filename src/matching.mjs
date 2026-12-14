@@ -9,6 +9,7 @@ export function classifyCompatibility(request, offer) {
   if (!request.category || request.category !== offer.category) return { accepted: false, reason: 'category' };
   if (request.unit !== offer.base_unit) return { accepted: false, reason: 'unit' };
   if (request.unresolvedConstraints?.length) return { accepted: false, reason: 'unresolved_constraints' };
+  if (request.packConstraint && (request.packConstraint.unit !== offer.base_unit || request.packConstraint.quantityMicros !== offer.pack_quantity_micros)) return { accepted: false, reason: 'pack_size' };
   const offerAttributes = productAttributesForOffer(offer);
   for (const [key, excluded] of Object.entries(request.negativeAttributes ?? {})) {
     if (excluded.includes(offerAttributes[key])) return { accepted: false, reason: `prohibited_${key}` };
