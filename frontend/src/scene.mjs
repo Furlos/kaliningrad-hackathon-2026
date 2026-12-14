@@ -63,6 +63,7 @@ function crate(){
  const tex=label('#c4a06d','#263c2d','АВТОСНАБ','поставка для кухни','КАТАЛОГ / 50','#365440',2.26);
  face(g,tex,1.4,.62,1.082,.36);
  for(const x of [-1.48,1.48]){const tape=box(.19,.75,.023,material(0xc9a677),.006);tape.position.set(x,.36,1.09);g.add(tape);}
+ for(const side of [-1,1]){const flap=box(.69,.06,2.1,kraft,.015);flap.position.set(side*2.00,.76,0);flap.rotation.z=-side*.19;g.add(flap);}
  g.userData.front=true;return g;
 }
 export function mountSupplyScene(host){
@@ -81,7 +82,7 @@ export function mountSupplyScene(host){
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=256;shadowCanvas.height=128;
  const sc=shadowCanvas.getContext('2d');sc.translate(128,64);sc.scale(1,.5);const gradient=sc.createRadialGradient(0,0,9,0,0,125);gradient.addColorStop(0,'rgba(2,12,8,.55)');gradient.addColorStop(.38,'rgba(2,12,8,.35)');gradient.addColorStop(1,'rgba(2,12,8,0)');sc.fillStyle=gradient;sc.fillRect(-128,-128,256,256);
  const ground=new T.Mesh(new T.PlaneGeometry(7.5,4.7),new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false,toneMapped:false}));ground.rotation.x=-Math.PI/2;ground.position.set(.1,-2.03,.22);scene.add(ground);
- const objects=[];
+ const objects=[];const podium=new T.Group();const deck=new T.Mesh(new T.CylinderGeometry(3.28,3.28,.19,80),material(0x244236,.5,.12));deck.position.y=-1.98;deck.castShadow=true;deck.receiveShadow=true;podium.add(deck);const trim=new T.Mesh(new T.TorusGeometry(3.27,.018,8,96),material(0xc3a46b,.33,.72));trim.rotation.x=Math.PI/2;trim.position.y=-2.045;podium.add(trim);world.add(podium);
  function add(mesh,x,y,z,rx=0,ry=0,rz=0,float=.12){mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);world.add(mesh);objects.push({mesh,p:mesh.position.clone(),r:mesh.rotation.clone(),float});return mesh;}
  add(crate(),0,-1.89,0,0,-.08,0,.03);
  const milk=carton(1.05,2.12,.91,palette.ivory,label('#e9e3cb','#234739','МОЛОКО','3,2% · цельное','1 Л','#76916e',.48));const top=box(1.05,.34,.91,material(palette.forest),.035);top.position.y=1.2;milk.add(top);const fold=box(1.02,.08,.14,material(0x1e3c2b),.012);fold.position.set(0,1.4,-.23);milk.add(fold);const cap=new T.Mesh(new T.CylinderGeometry(.17,.17,.13,32),material(0xdad7c3));cap.position.set(.2,1.44,.15);milk.add(cap);add(milk,-1.23,.7,.04,-.09,.06,-.17,.16);
@@ -92,33 +93,53 @@ export function mountSupplyScene(host){
  add(tomato(.49),1.81,-.32,.86,.06,.2,-.12,.13);
  add(tomato(.35),1.31,-.99,1.62,0,-.3,0,.1);
  add(tomato(.29),-1.91,-.9,.45,0,.24,0,.1);
- let disposed=false,visible=true,frame=0,last=0,mouseX=0,mouseY=0,scroll=0,softScroll=0,tiltX=0,tiltY=0;const start=performance.now(),localCamera=new T.Vector3();
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w/h<.85?41:32;camera.position.set(w/h<.85?3.5:3.4,4.0,w/h<.85?15:14.2);camera.lookAt(0,.42,0);camera.updateProjectionMatrix();renderer.render(scene,camera);}
+
+ // Additional illustrative packages are real categories in the official catalog.
+ const cream=carton(.87,1.66,.74,0xe3e7d4,label('#f0ead4','#234739','СЛИВКИ','33% · питьевые','1 Л','#829d75',.52));add(cream,0,0,0);
+ const rice=carton(1.05,1.48,.78,0xc6b28a,label('#d8c8a6','#274637','РИС','круглозёрный','1 КГ','#8e9a6d',.7));add(rice,0,0,0);
+ const mozzarella=carton(1.15,.84,.83,0xeee7d3,label('#f3ecdb','#385744','СЫР','моцарелла','1 КГ','#779b70',1.35));add(mozzarella,0,0,0);
+ const chicken=carton(1.44,.78,.85,0xcda58e,label('#eadcc9','#345241','ФИЛЕ','грудка · охлажд.','2 КГ','#8d9476',1.8));add(chicken,0,0,0);
+ const milk2=carton(.88,1.78,.74,palette.ivory,label('#e5e9d8','#294e3a','МОЛОКО','2,5% · паст.','1 Л','#72917b',.49));add(milk2,0,0,0);
+ const tomato4=tomato(.22);add(tomato4,0,0,0);
+ const tomato5=tomato(.19);add(tomato5,0,0,0);
+ const tomato6=tomato(.42);add(tomato6,0,0,0);
+ // Index order: crate, milk, flour, oil, butter, eggs, three tomatoes, cream, rice, cheese, chicken, milk2, two cherry tomatoes, plum tomato.
+ const off=(x=0,y=-3,z=-4)=>[x,y,z,0];
+ const poses=[
+  [[0,-1.89,0,1],[-1.22,.7,.04,1],[1.09,.77,-.58,1],[.03,1.87,-.57,1],[.61,-.77,1.13,1],[-1.13,-.46,1.13,1],[1.81,-.32,.86,1],[1.31,-.99,1.62,1],[-1.91,-.9,.45,1],off(-2),off(2),off(-1),off(1),off(-3),off(),off(),off()],
+  [off(0,-3,0),[-1.83,.88,0,.95],[.10,.88,0,1],[1.83,.92,0,.91],[-1.85,-.95,.35,1],[0,-.96,.4,1],[1.79,-.67,.35,.92],[1.31,-1.16,.85,.85],[2.18,-1.13,.72,.87],off(-3),off(3),off(-2),off(2),off(-3),off(),off(),off()],
+  [off(),off(-3,2,-4),off(3,2,-4),off(3,2,-4),off(-3),off(-3),[-.85,.35,.15,2.35],[.85,-.34,.9,2.35],[-1.82,-.99,.65,1.75],off(),off(),off(),off(),off(),[1.66,.78,-.2,1.8],[2.04,-.94,.45,1.65],[.42,1.15,-.66,1.82]],
+  [off(),[-1.68,.64,.04,1.23],off(3,2,-4),off(3),[.08,-1.1,1.35,1.1],[1.54,-.84,.85,1.14],off(-3),off(3),off(-2),[.36,.74,-.08,1.18],off(),[1.54,.48,-.18,.88],off(),off(),off(),off(),off()],
+  [off(),[-2.15,1.18,-.34,.77],[-.72,1.27,-.55,.76],[.7,1.42,-.45,.81],[-2.0,-.33,.75,.81],[-.64,-1.36,.63,.77],[1.87,-.9,.75,.85],[1.34,-1.42,.84,.72],[2.26,-1.45,.87,.7],[1.95,1.26,-.33,.77],[-1.13,-.3,-.25,.78],[.6,-.27,.4,.83],[1.79,-.2,.34,.81],[.05,-.91,-.7,.74],off(),off(),off()],
+  [off(),[-1.45,.55,.0,1.14],off(2),off(3),off(-2),[.26,-.75,.65,1.14],off(),off(),off(),off(),off(),off(),off(),off(),off(),off(),off()]
+ ];
+ const stops=[0,.20,.43,.65,.82,1];
+ const cameras=[[2.0,3.0,13.3,0,.35,0,33],[.4,2.3,13.8,0,.12,0,34],[-.6,2.0,12.4,0,.04,0,32],[1.0,2.6,13.7,0,.14,0,33],[.2,2.4,15.2,0,.05,0,34],[1.0,2.3,13.3,-.35,.2,0,33]];
+ let disposed=false,visible=true,frame=0,last=0,mouseX=0,mouseY=0,tiltX=0,tiltY=0,dirty=true;
+ const localCamera=new T.Vector3(),v=new T.Vector3();
+ const lerp=(a,b,t)=>a+(b-a)*t;
+ function sample(p){let k=0;while(k<stops.length-2&&p>stops[k+1])k++;let t=Math.max(0,Math.min(1,(p-stops[k])/(stops[k+1]-stops[k])));t=t*t*(3-2*t);return [k,t];}
+ function pose(p){
+  const [k,t]=sample(p),cc=cameras[k].map((x,i)=>lerp(x,cameras[k+1][i],t));
+  const fit=Math.max(1,.95/Math.max(.35,camera.aspect));camera.position.set(cc[0]+tiltX*.4,cc[1]+tiltY*.25,cc[2]*fit);camera.fov=cc[6];camera.lookAt(cc[3],cc[4],cc[5]);camera.updateProjectionMatrix();world.updateMatrixWorld(true);localCamera.copy(camera.position);world.worldToLocal(localCamera);
+  const ps=lerp(k===0?1:0,k+1===0?1:0,t);podium.scale.setScalar(Math.max(.001,ps));podium.visible=ps>.02;ground.visible=ps>.02;ground.scale.setScalar(Math.max(.001,ps));
+  objects.forEach((o,i)=>{
+   const a=poses[k][i],b=poses[k+1][i],size=lerp(a[3],b[3],t);o.mesh.visible=size>.018;if(!o.mesh.visible)return;
+   const arc=Math.sin(t*Math.PI)*(a[3]>.01&&b[3]>.01?.26:.48);v.set(lerp(a[0],b[0],t),lerp(a[1],b[1],t)+arc,lerp(a[2],b[2],t));o.mesh.position.copy(v);o.mesh.scale.setScalar(Math.max(.001,size));o.mesh.rotation.copy(o.r);
+   if(o.mesh.userData.front){const dx=localCamera.x-v.x,dz=localCamera.z-v.z;o.mesh.rotation.y=Math.atan2(dx,dz);o.mesh.rotation.x=Math.max(-.1,Math.min(.1,-Math.atan2(localCamera.y-v.y,Math.hypot(dx,dz))*.16));o.mesh.rotation.z=o.r.z*.35*(1-t);}
+   else{o.mesh.rotation.y=o.r.y+Math.sin(p*Math.PI*2+i)*.15;}
+  });
+ }
+ let previous=-1,previousBlender=false;
+ function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;dirty=true;pose(Number(host.dataset.progress??0));renderer.render(scene,camera);}
  const ro=new ResizeObserver(resize);ro.observe(host);resize();
  const io=new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;if(visible&&!frame)frame=requestAnimationFrame(loop);});io.observe(host);
- function pointer(e){const r=host.getBoundingClientRect();mouseX=((e.clientX-r.left)/r.width-.5);mouseY=((e.clientY-r.top)/r.height-.5);}
+ function pointer(e){if(reduced)return;const r=host.getBoundingClientRect();mouseX=((e.clientX-r.left)/r.width-.5);mouseY=((e.clientY-r.top)/r.height-.5);}
  function leave(){mouseX=0;mouseY=0;}
- function scrolled(){const r=host.getBoundingClientRect();scroll=Math.max(0,Math.min(1,-r.top/Math.max(1,r.height)));}
- function loop(ms){frame=0;if(disposed||!visible)return;const t=ms*.001;softScroll+=(scroll-softScroll)*.055;tiltX+=(mouseX-tiltX)*.045;tiltY+=(mouseY-tiltY)*.045;
-  const motion=reduced?0:1;world.rotation.y=motion*(tiltX*.28+softScroll*.38);world.rotation.x=motion*tiltY*.085;world.position.y=-softScroll*.21*motion;
-  world.updateMatrixWorld(true);localCamera.copy(camera.position);world.worldToLocal(localCamera);
-  objects.forEach((o,i)=>{
-   const progress=reduced?1:Math.max(0,Math.min(1,(ms-start-i*95)/1150)),enter=1-Math.pow(1-progress,3);
-   o.mesh.position.copy(o.p);
-   o.mesh.position.y+=motion*(Math.sin(t*1.28+i*1.23)*o.float*1.38+softScroll*(i===0?-.14:.35+i*.075)-(1-enter)*(i===0?.8:1.55));
-   o.mesh.position.x+=motion*(softScroll*o.p.x*.19+(1-enter)*o.p.x*.48+Math.sin(t*.68+i)*.04);
-   o.mesh.position.z+=motion*(softScroll*.38+(1-enter)*-.7);
-   o.mesh.rotation.copy(o.r);
-   if(o.mesh.userData.front){const dx=localCamera.x-o.mesh.position.x,dz=localCamera.z-o.mesh.position.z;
-    o.mesh.rotation.y=Math.atan2(dx,dz)+motion*Math.sin(t*.7+i)*.065;
-    o.mesh.rotation.x=Math.max(-.13,Math.min(.13,-Math.atan2(localCamera.y-o.mesh.position.y,Math.hypot(dx,dz))*.26));
-    o.mesh.rotation.z=motion*(o.r.z*.47+Math.sin(t*.83+i)*.028);
-   }else{o.mesh.rotation.z+=motion*Math.sin(t*.93+i)*o.float*.35;}
-   o.mesh.scale.setScalar(.78+.22*enter);
-  });
-  if(ms-last>23){renderer.render(scene,camera);last=ms;}frame=requestAnimationFrame(loop);
+ function loop(ms){frame=0;if(disposed||!visible)return;const p=Math.max(0,Math.min(1,Number(host.dataset.progress??0))),blender=host.dataset.renderer==='blender';const delta=Math.abs(mouseX-tiltX)+Math.abs(mouseY-tiltY);tiltX+=(mouseX-tiltX)*.12;tiltY+=(mouseY-tiltY)*.12;
+  if(!blender&&(dirty||previousBlender||Math.abs(p-previous)>.0001||delta>.002)&&ms-last>22){pose(p);renderer.render(scene,camera);host.dataset.renderedProgress=p.toFixed(4);previous=p;last=ms;dirty=false;}previousBlender=blender;frame=requestAnimationFrame(loop);
  }
- host.addEventListener('pointermove',pointer,{passive:true});host.addEventListener('pointerleave',leave);window.addEventListener('scroll',scrolled,{passive:true});scrolled();frame=requestAnimationFrame(loop);
+ host.addEventListener('pointermove',pointer,{passive:true});host.addEventListener('pointerleave',leave);frame=requestAnimationFrame(loop);
  host.dataset.scene='ready';
- return ()=>{disposed=true;cancelAnimationFrame(frame);io.disconnect();ro.disconnect();host.removeEventListener('pointermove',pointer);host.removeEventListener('pointerleave',leave);window.removeEventListener('scroll',scrolled);scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{m.map?.dispose();m.dispose();});}});renderer.dispose();renderer.domElement.remove();delete host.dataset.scene;};
+ return ()=>{disposed=true;cancelAnimationFrame(frame);io.disconnect();ro.disconnect();host.removeEventListener('pointermove',pointer);host.removeEventListener('pointerleave',leave);scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{m.map?.dispose();m.dispose();});}});renderer.dispose();renderer.domElement.remove();delete host.dataset.scene;};
 }

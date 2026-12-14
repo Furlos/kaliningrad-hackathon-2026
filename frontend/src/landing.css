@@ -66,3 +66,5 @@
 @media(max-height:700px) and (min-width:761px){.story-copy h1,.story-copy h2{font-size:clamp(44px,5.7vw,80px);margin:17px 0}.story-copy p{font-size:14px;line-height:1.45;margin-bottom:16px}.story-sticky{min-height:470px}}
 @media(max-height:650px) and (max-width:760px){.scroll-story,.story-reduced{height:auto}.story-sticky{position:relative;top:0;height:auto;min-height:620px}.story-visual{height:300px;flex:auto}}
 @media(prefers-reduced-motion:reduce){.story-copy-change,.story-receipt,.story-metric{animation:none!important}}
+
+.story-reduced .story-sticky{min-height:0;height:auto}.story-reduced .story-inner{min-height:clamp(450px,70vh,780px)}@media(max-width:760px){.story-reduced .story-inner{min-height:0}.story-reduced .story-visual{min-height:320px;flex:auto;height:320px}}

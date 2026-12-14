@@ -12,9 +12,9 @@ const clamp=(x:number)=>Math.max(0,Math.min(1,x));
 function chapterAt(p:number){return chapters.reduce((best,c,i)=>Math.abs(c.at-p)<Math.abs(chapters[best].at-p)?i:best,0);}
 export default function ScrollStory(){
  const track=useRef<HTMLElement>(null),stage=useRef<HTMLDivElement>(null),visual=useRef<HTMLDivElement>(null),meter=useRef<HTMLDivElement>(null);
- const progress=useRef(0);const [chapter,setChapter]=useState(0),[reduced,setReduced]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),[manual,setManual]=useState(0);
+ const progress=useRef(0);const [chapter,setChapter]=useState(0),[reduced,setReduced]=useState(()=>matchMedia('(prefers-reduced-motion: reduce), (max-width:760px) and (max-height:650px)').matches),[manual,setManual]=useState(0);
  const selected=reduced?manual:chapter,c=chapters[selected];
- useEffect(()=>{const q=matchMedia('(prefers-reduced-motion: reduce)');const cb=()=>setReduced(q.matches);q.addEventListener('change',cb);return()=>q.removeEventListener('change',cb);},[]);
+ useEffect(()=>{const q=matchMedia('(prefers-reduced-motion: reduce), (max-width:760px) and (max-height:650px)');const cb=()=>setReduced(q.matches);q.addEventListener('change',cb);return()=>q.removeEventListener('change',cb);},[]);
  useEffect(()=>{const el=visual.current;if(!el)return;let alive=true,stop:(()=>void)|undefined;
   void import('./scene.mjs').then(({mountSupplyScene})=>{if(alive)try{stop=mountSupplyScene(el);}catch{el.dataset.scene='fallback';}}).catch(()=>{el.dataset.scene='fallback';});
   return()=>{alive=false;stop?.();};
