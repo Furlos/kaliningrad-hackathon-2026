@@ -1,0 +1,33 @@
+name: Scroll visual QA
+on:
+  push:
+    branches: [qa-scroll-visual]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SITE: https://autosnab-scroll-preview.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install chromium
+      - name: Verify and capture scroll stages
+        working-directory: frontend
+        run: node scripts/scroll-visual.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: autosnab-scroll-captures
+          path: frontend/scroll-captures/
+          retention-days: 7
