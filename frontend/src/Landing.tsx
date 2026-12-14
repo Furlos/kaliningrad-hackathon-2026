@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
+import ScrollStory from './ScrollStory';
 const cases=[
  {label:'01 / Потребность',headline:'Кухня говорит — закупка понимает.',copy:'Опишите продукты обычными словами, укажите количество и важные характеристики. Не нужно искать каждый товар в прайсе.',message:'12 л пастеризованного молока 3,2% и 45 яиц С1',tag:'Заявка кухни',rows:[['Молоко 3,2%','12 л'],['Яйца С1','45 шт.']],total:'2 позиции'},
  {label:'02 / Подбор',headline:'Сначала условия. Потом цена.',copy:'Подбираем подходящие предложения, проверяем упаковки, остатки и разрешённые аналоги. ИИ не придумывает цены.',message:'Проверяем 50 предложений и условия поставщиков',tag:'Совпадение с каталогом',rows:[['P011 · молоко','12 × 1 л'],['P043 · яйца','1 × 90 шт.']],total:'Точно'},
  {label:'03 / Закупка',headline:'Одна прозрачная сумма.',copy:'Сравниваем полную стоимость с доставкой и минимальным заказом. Получите объяснение и сохраните историю.',message:'Потребность покрыта. Излишек — 45 яиц.',tag:'Корзина · поставщик S3',rows:[['Молоко','1 140 ₽'],['Яйца','840 ₽'],['Доставка','0 ₽']],total:'1 980 ₽'}
 ];
 function Mark(){return <span className="landing-mark" aria-hidden="true"><svg viewBox="0 0 42 42" fill="none"><path d="M7 32 19 8h4l12 24h-7l-7-15-7 15H7Z" fill="currentColor"/><path d="M16 27h10" stroke="currentColor" strokeWidth="3.3" strokeLinecap="round"/><circle cx="34" cy="8" r="2.8" fill="#d2ab67"/></svg></span>;}
-function Scene(){const ref=useRef<HTMLDivElement>(null);useEffect(()=>{let stop:(()=>void)|undefined,alive=true;const el=ref.current;if(el)void import('./scene.mjs').then(({mountSupplyScene})=>{if(alive)try{stop=mountSupplyScene(el);}catch{el.dataset.scene='fallback';}}).catch(()=>{});return()=>{alive=false;stop?.();};},[]);return <div className="supply-scene" ref={ref} aria-label="Композиция из коробок, молока, масла, яиц и томатов"><img className="scene-fallback" src="/supply-fallback.svg" alt="Товары для ресторанной закупки"/></div>;}
 function SnowGlobe(){const ref=useRef<HTMLSpanElement>(null);useEffect(()=>{let alive=true,stop:(()=>void)|undefined;const el=ref.current;if(el)void import('./snowglobe.mjs').then(({mountSnowGlobe})=>{if(alive)try{stop=mountSnowGlobe(el);}catch{el.dataset.globe='fallback';}}).catch(()=>{});return()=>{alive=false;stop?.();};},[]);return <button className="winter-globe" type="button" aria-label="Встряхнуть снежный шар" title="Снежный шар · нажмите, чтобы пошёл снег"><span ref={ref} className="winter-globe-scene"><img src="/snowglobe.svg" alt="" aria-hidden="true"/></span></button>;}
 export default function Landing(){
  const [step,setStep]=useState(0);const current=cases[step];
@@ -15,11 +15,7 @@ export default function Landing(){
   <nav aria-label="О проекте"><a href="#how">Как работает</a><a href="#capabilities">Возможности</a><a href="#results">Результаты</a></nav>
   <div className="landing-auth"><a className="landing-login" href="/app?auth=login">Войти</a><a className="pill pill-outline" href="/app?auth=register">Регистрация <span>↗</span></a></div></header>
   <main>
-   <section className="landing-hero">
-    <div className="hero-grid"><div className="hero-copy"><div className="editorial-kicker"><span className="tiny-dot"/> УМНАЯ ЗАКУПКА / ДЛЯ РЕСТОРАНОВ</div><h1>Закупка.<br/> <em>Без рутины.</em></h1><p>От списка шеф-повара до рассчитанной корзины. АвтоСнаб AI подбирает товары, проверяет остатки и считает полную стоимость.</p><div className="hero-actions"><a className="pill pill-cream" href="/app">Начать закупку <span>↗</span></a><a className="hero-text-link" href="#how">Как это устроено <span>↓</span></a></div><div className="hero-note">Без регистрации · Реальный каталог · Без отправки заказов</div></div>
-    <div className="hero-stage"><div className="stage-halo"/><div className="scene-index">01 — 05 <span>ОТ ПРОДУКТОВ<br/>К РЕШЕНИЮ</span></div><Scene/><span className="scene-caption">МОЛОКО / ЯЙЦА / МУКА / МАСЛО / ТОМАТЫ</span><div className="stage-corner">A<span>✳</span></div></div></div>
-    <div className="hero-bottom"><span>КАЛИНИНГРАД · AI HACKATHON 2026</span><a href="#how" aria-label="Прокрутить к описанию">ПРОКРУТИТЕ ВНИЗ <span>↓</span></a><span>01 / 04</span></div>
-   </section>
+   <ScrollStory/>
    <section id="how" className="landing-section how-section">
     <div className="section-rule"><span>01 / ПРИНЦИП РАБОТЫ</span><span>ОТ СЛОВ К ЦИФРАМ</span></div>
     <div className="section-intro reveal"><h2>Не просто чат.<br/> <em>Рабочий закупщик.</em></h2><p>В одном пространстве соединены понимание заявки, каталог, расчёт упаковок и оптимизация полной корзины.</p></div>

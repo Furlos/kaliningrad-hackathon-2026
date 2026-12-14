@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "count": 360,
+  "fps": 24,
+  "width": 1280,
+  "height": 720,
+  "directory": "/motion/frames/",
+  "prefix": "frame_",
+  "extension": "webp",
+  "digits": 4,
+  "first": 1
+}

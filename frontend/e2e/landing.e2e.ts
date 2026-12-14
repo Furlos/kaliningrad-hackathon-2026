@@ -17,3 +17,17 @@ test('winter navigation stays pinned and registration remains accessible',async(
  await expect(page.getByRole('link',{name:'Регистрация',exact:false}).first()).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
 });
+
+test('scroll story follows scroll in both directions and can be skipped',async({page})=>{
+ await page.goto('/');const story=page.locator('#story');
+ const move=async(p:number)=>{await story.evaluate((el,p)=>{const s=el.querySelector<HTMLElement>('.story-sticky')!,nav=document.querySelector<HTMLElement>('.landing-nav')!;window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-nav.offsetHeight+(el.clientHeight-s.clientHeight)*p,behavior:'instant'});},p);};
+ await move(.43);await expect(story).toHaveAttribute('data-chapter','2');await expect(page.getByRole('heading',{name:'Свежесть в деталях.'})).toBeVisible();
+ await move(.82);await expect(story).toHaveAttribute('data-chapter','4');
+ await move(.20);await expect(story).toHaveAttribute('data-chapter','1');
+ await move(0);await expect(story).toHaveAttribute('data-chapter','0');
+ await page.getByRole('link',{name:'Пропустить'}).click();await expect(page.locator('#how')).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
+});
+test('reduced motion uses direct chapter controls',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');await page.getByRole('button',{name:/Этап 3:/}).click();await expect(page.getByRole('heading',{name:'Свежесть в деталях.'})).toBeVisible();await page.getByRole('button',{name:/Этап 1:/}).click();await expect(page.getByRole('heading',{name:'Закупка. Без рутины.'})).toBeVisible();
+});
