@@ -1,0 +1,35 @@
+name: Account preview live HTTPS
+on:
+  push:
+    branches: [qa-accounts-live]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SITE: https://autosnab-ai-account-pdn3.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Verify live PostgreSQL, secure cookies, persistence and isolation
+        run: python3 scripts/accounts-live.py
+      - name: Browser checks over public HTTPS
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          PLAYWRIGHT_BASE_URL="$SITE" npx playwright test e2e/accounts.e2e.ts --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: account-preview-live
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
