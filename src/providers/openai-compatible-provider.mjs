@@ -30,8 +30,8 @@ async function boundedJson(response, maxBytes = 262_144) {
 // Bounded diagnostics: never emit request text, model output or secrets.
 function validationReason(error) {
  const m=String(error?.message??'');
- if(/evidence|quoted/i.test(m))return 'evidence';
  if(/quantity|unit|decimal|precision/i.test(m))return 'quantity_or_unit';
+ if(/evidence|quoted/i.test(m))return 'evidence';
  if(/category/i.test(m))return 'category';
  if(/polarity|exclusion|substitution|replacement/i.test(m))return 'polarity_or_permission';
  if(/packag/i.test(m))return 'packaging';

@@ -51,7 +51,10 @@ function observations(input,category){
    // the same verb. E.g. "не допускается замороженное".
    const deniedPermission=/(?:^|\s)не\s+(?:допуска\p{L}*|разреша\p{L}*|допустим\p{L}*)\s+(?:\p{L}+\s+){0,3}$/u.test(immediateBefore);
    const neg=deniedPermission||prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
-   const allowed=!neg&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
+   // A preferred value mentioned inside the shortage condition is not
+   // another substitute: "замороженная допустима при нехватке охлажденной".
+   const shortageReference=/(?:^|\s)(?:при\s+(?:нехватке|недостатке)|в\s+случае\s+(?:нехватки|недостатка)|если\s+нет)\s+(?:\p{L}+\s+){0,2}$/u.test(immediateBefore);
+   const allowed=!neg&&!shortageReference&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
   }
  }
@@ -82,7 +85,7 @@ export function requestPolarity(input,category){
  const defaults={'Молоко':{kind:'dairy'},'Масло сливочное':{kind:'butter'},'Яйца':{species:'chicken'},'Курица':{species:'chicken'},'Сливки':{kind:'dairy'},'Томаты':{productForm:'fresh'}};
  for(const [key,v] of Object.entries(defaults[category]??{}))if(!touched.has(key))attributes[key]=v;
  for(const key of Object.keys(allowedSubstitutions)){
-  allowedSubstitutions[key]=[...new Set(allowedSubstitutions[key])].filter(v=>!(negativeAttributes[key]??[]).includes(v));
+  allowedSubstitutions[key]=[...new Set(allowedSubstitutions[key])].filter(v=>v!==attributes[key]&&!(negativeAttributes[key]??[]).includes(v));
   if(!allowedSubstitutions[key].length||!(key in attributes))delete allowedSubstitutions[key];
  }
  for(const key of Object.keys(negativeAttributes))negativeAttributes[key]=[...new Set(negativeAttributes[key])];
