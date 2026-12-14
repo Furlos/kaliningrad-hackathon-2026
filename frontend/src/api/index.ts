@@ -5,7 +5,7 @@ import { MockProcurementApi } from './mockApi';
 
 const CONFIG_KEY = 'autosnab.api.config.v1';
 export const initialApiConfig: ApiConfig = {
-  mode: import.meta.env.VITE_API_MODE === 'http' ? 'http' : 'mock',
+  mode: import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'http',
   baseUrl: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8787/api/v1',
 };
 export function readApiConfig(): ApiConfig {

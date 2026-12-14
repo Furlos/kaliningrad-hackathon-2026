@@ -1,0 +1,44 @@
+name: AutoSnab checks
+
+on:
+  push:
+    branches: [main, frontend, backend, integration]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm test
+      - name: Require official score 60/60
+        run: |
+          node src/cli.mjs materials/examples.json /tmp/submission.json
+          python3 materials/evaluate.py materials/example_answers.json /tmp/submission.json > /tmp/evaluation.json
+          python3 -c "import json; data=json.load(open('/tmp/evaluation.json')); score=data['automated_score_out_of_60']; print(f'Official evaluation: {score}/60'); assert score == 60, f'Expected 60/60, got {score}/60'"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

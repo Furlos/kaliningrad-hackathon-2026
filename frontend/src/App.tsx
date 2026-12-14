@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { ApiConfig, AssistantResponse, BasketNeed, BasketQuote, CatalogOffer, ComparisonOption, HistoryEntry, OfficialRequest, SupplierInfo, Unit } from './types/procurement';
+import type { ApiConfig, AssistantResponse, BasketNeed, BasketQuote, CatalogOffer, ComparisonOption, ConversationContext, HistoryEntry, SupplierInfo, Unit } from './types/procurement';
 import { createApi, initialApiConfig, readApiConfig, writeApiConfig } from './api';
 import './styles.css';
 
@@ -23,6 +23,11 @@ function download(name: string, text: string, type: string) {
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 300);
 }
 function csvCell(value: unknown) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
+function appendImportedQuantity(text: string, quantity: string, unit: string) {
+  if (!quantity || !unit || /\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml|pcs|кг|г|гр|л|мл|шт|штук(?:а|и)?)(?![\p{L}])/iu.test(text)) return text;
+  const unitName: Record<string, string> = { kg: 'кг', g: 'г', l: 'л', ml: 'мл', pcs: 'шт', 'кг': 'кг', 'г': 'г', 'л': 'л', 'мл': 'мл', 'шт': 'шт' };
+  return `${text} ${quantity.replace(',', '.')} ${unitName[unit.toLowerCase()] ?? unit}`;
+}
 function quoteCsv(quote: BasketQuote) {
   const rows = [['need_id', 'offer_id', 'supplier_id', 'packs', 'requested_quantity', 'unit', 'actual_quantity', 'surplus', 'goods_rub'],
     ...quote.lines.map((l) => [l.need.need_id, l.offer.offer_id, l.offer.supplier_id, l.packs, l.requested_quantity ?? l.need.quantity, l.requested_unit ?? l.need.unit, l.fulfilled_quantity, l.surplus_quantity, l.goods_total_rub])];
@@ -37,11 +42,12 @@ function App() {
   const [mode, setMode] = useState<'single' | 'basket'>('basket');
   const [quote, setQuote] = useState<BasketQuote | null>(null);
   const [needs, setNeeds] = useState<BasketNeed[]>([]);
+  const [conversationContext, setConversationContext] = useState<ConversationContext>({ items: [], pending_text: '', history: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [lastMessage, setLastMessage] = useState('');
-  const [chat, setChat] = useState<ChatMessage[]>([{ role: 'assistant', text: 'Опишите потребность или загрузите контрольный пример. В демо режиме доступны только заранее подготовленные ответы.' }]);
+  const [chat, setChat] = useState<ChatMessage[]>([{ role: 'assistant', text: 'Опишите потребность. Запросы отправляются в подключённый backend; demo-режим включается отдельно в настройках.' }]);
   const [clarification, setClarification] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
@@ -115,10 +121,13 @@ function App() {
     const text = (textOverride ?? message).trim(); if (!text || loading) return;
     setLastMessage(text); setMessage(''); setError(''); setClarification(false); setLoading(true);
     setQuote(null);
+    const context: ConversationContext = { ...conversationContext, items: needs.map((need) => ({ request_id: need.need_id, text: need.original_text ?? need.product, quantity: need.quantity, unit: need.unit })) };
     const controller = new AbortController(); activeRequest.current = controller;
     setChat((h) => [...h, { role: 'user', text }]);
     try {
-      const response: AssistantResponse = await api.chat({ message: text, mode, conversation_id: `web-${Date.now()}`, current_needs: needs, current_quote: quote ?? undefined }, controller.signal);
+      const response: AssistantResponse = await api.chat({ message: text, mode, conversation_id: `web-${Date.now()}`, current_needs: needs, current_quote: quote ?? undefined, context }, controller.signal);
+      if (response.context) setConversationContext(response.context);
+      setNeeds(response.updated_needs);
       setChat((h) => [...h, { role: 'assistant', text: response.assistant_message, tone: response.status === 'ready' ? 'success' : undefined }]);
       if (response.status === 'ready') {
         setQuote(response.quote); setNeeds(response.updated_needs); setError('');
@@ -136,7 +145,7 @@ function App() {
     if (!list.length) return;
     setLoading(true); setError(''); const controller = new AbortController(); activeRequest.current = controller;
     try {
-      const reqs: OfficialRequest[] = list.map((n) => ({ request_id: n.need_id, text: n.original_text ?? n.product }));
+      const reqs = list.map((n) => ({ request_id: n.need_id, text: n.original_text ?? n.product, quantity: n.quantity, unit: n.unit }));
       const result = await api.optimizeBasket(reqs, controller.signal);
       if (result.status === 'no_feasible_basket') { setQuote(null); setError(`Полную корзину собрать нельзя: ${result.reason} (${result.uncovered_need_ids.join(', ')}).`); setChat((h) => [...h, { role: 'assistant', text: 'Не удалось собрать полный заказ. Частичная корзина не показана.', tone: 'error' }]); return; }
       const normalized = await api.basketQuote(result, reqs, controller.signal); setQuote(normalized); setNeeds(list);
@@ -160,7 +169,7 @@ function App() {
     setDraftText(offer.name); setDraftQty('1'); setDraftUnit(offer.base_unit); setDraftOpen(true); setDetail(null);
   }
   function editNeed(index: number, patch: Partial<Pick<BasketNeed, 'quantity' | 'unit' | 'product'>>) {
-    setNeeds((list) => list.map((n, i) => i === index ? { ...n, ...patch, original_text: undefined } : n)); setQuote(null); setError('Потребность изменена. Нажмите «Пересчитать», чтобы получить новый результат API.');
+    setNeeds((list) => list.map((n, i) => i === index ? { ...n, ...patch, original_text: patch.product === undefined ? n.original_text : `${patch.product} ${n.quantity} ${unitNames[n.unit]}` } : n)); setQuote(null); setError('Потребность изменена. Нажмите «Пересчитать», чтобы получить новый результат API.');
   }
   async function recalcSingle(line: BasketQuote['lines'][number], quantity: number, unit: Unit) {
     if (quantity <= 0) return;
@@ -200,9 +209,10 @@ function App() {
           const reqId = norm.get('request_id') ?? norm.get('id') ?? `import-${i + 1}`;
           const unit = norm.get('unit') ?? norm.get('единица') ?? norm.get('ед.изм.') ?? '';
           const qty = norm.get('quantity') ?? norm.get('количество') ?? '';
+          const completeText = appendImportedQuantity(text, qty, unit);
           const supported = !unit || /^(kg|g|l|ml|pcs|кг|г|л|мл|шт|штук(а|и)?)$/i.test(unit);
-          const issue = !text ? 'Не заполнен текст товара' : !supported ? `Некорректная единица: ${unit}` : qty && !unit ? 'Не указана единица измерения' : qty && (!Number.isFinite(Number(qty)) || Number(qty) <= 0) ? 'Некорректное количество' : '';
-          return { request_id: reqId, text, valid: !issue, issue };
+          const issue = !text ? 'Не заполнен текст товара' : !supported ? `Некорректная единица: ${unit}` : qty && !unit ? 'Не указана единица измерения' : qty && (!Number.isFinite(Number(qty.replace(',', '.'))) || Number(qty.replace(',', '.')) <= 0) ? 'Некорректное количество' : '';
+          return { request_id: reqId, text: completeText, valid: !issue, issue };
         });
         setImportRows(parsed); if (!parsed.length) setImportError('В файле нет строк с заголовками.');
       } catch (e) { setImportError(e instanceof Error ? e.message : 'Не удалось прочитать файл.'); }
@@ -225,7 +235,7 @@ function App() {
     const requests = importRows.map(({ request_id, text }) => ({ request_id, text })).filter((r) => r.text.trim());
     if (!requests.length || importRows.some((r) => !r.valid)) { setImportError('Исправьте строки с ошибками перед отправкой.'); return; }
     setLoading(true); setImportError('');
-    try { const result = await api.batch(requests); setBatchAnswers(result); if (result.unsupported_ids.length) setImportError(`Демо API не содержит результатов для: ${result.unsupported_ids.join(', ')}.`); }
+    try { const result = await api.batch(requests); setBatchAnswers(result); if (result.unsupported_ids.length) setImportError(`API не вернул результатов для: ${result.unsupported_ids.join(', ')}.`); }
     catch (e) { setImportError(e instanceof Error ? e.message : 'Ошибка пакетной обработки.'); }
     finally { setLoading(false); }
   }
@@ -248,15 +258,15 @@ function App() {
     <main className="workspace">
       <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className={`api-chip ${config.mode}`}>{config.mode === 'mock' ? 'Демо API' : 'Backend API'} · {health || '…'}</span><button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
       <div className="main-scroll"><div className="content-wrap">
-        <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {config.mode === 'mock' ? 'ДЕМОНСТРАЦИЯ' : 'API'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Подберите предложения и соберите полный заказ с учётом условий поставщиков.' : section === 'Каталог' ? 'Официальный синтетический каталог предложений.' : section === 'Поставщики' ? 'Тарифы и наличие по пяти поставщикам.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетной обработки.' : section === 'История' ? 'Рассчитанные заявки и сохранённые черновики.' : 'Показатели рассчитываются из сохранённой истории закупок.'}</p></div><button className="button button-secondary new-request" onClick={() => { setSection('Закупки'); setQuote(null); setNeeds([]); setError(''); setChat((h) => [...h, { role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} type="button">＋ Новая заявка</button></div>
+        <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {config.mode === 'mock' ? 'ДЕМО-ДАННЫЕ' : 'BACKEND API'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Подберите предложения и соберите полный заказ с учётом условий поставщиков.' : section === 'Каталог' ? 'Официальный синтетический каталог предложений.' : section === 'Поставщики' ? 'Тарифы и наличие по пяти поставщикам.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетной обработки.' : section === 'История' ? 'Рассчитанные заявки и сохранённые черновики.' : 'Показатели рассчитываются из сохранённой истории закупок.'}</p></div><button className="button button-secondary new-request" onClick={() => { setSection('Закупки'); setQuote(null); setNeeds([]); setConversationContext({ items: [], pending_text: '', history: [] }); setError(''); setChat((h) => [...h, { role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} type="button">＋ Новая заявка</button></div>
 
         {section === 'Закупки' && <>
           <div className="mode-tabs"><button className={mode === 'single' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('single')} type="button">Одна позиция</button><button className={mode === 'basket' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('basket')} type="button">Общая корзина</button><button className="tab-inactive" onClick={() => setDraftOpen(true)} type="button">＋ Добавить вручную</button></div>
           <section className="summary" aria-label="Итог закупки"><div className="metric metric-total"><span>К оплате</span><b>{quote ? rub(quote.total_rub) : '— ₽'}</b><small>{quote ? `Товары ${rub(quote.goods_total_rub)} · доставка ${rub(quote.delivery_total_rub)}` : 'Полный заказ ещё не рассчитан'}</small></div><div className="metric"><span>Позиции</span><b>{quote?.lines.length ?? needs.length}</b><small>Товарных позиций</small></div><div className="metric"><span>Поставщики</span><b>{quote?.suppliers.length ?? '—'}</b><small>{quote ? 'После оптимизации' : 'Определятся при расчёте'}</small></div></section>
-          {needs.length > 0 && !quote && <section className="order-section"><div className="section-title"><h2>Потребности · черновик</h2><div className="footer-actions"><button className="button button-secondary" onClick={persistDraft} type="button">Сохранить</button><button className="button button-primary" disabled={loading} onClick={() => void calculateBasket(needs)} type="button">{loading ? 'Считаем…' : 'Пересчитать через API'}</button></div></div><div className="draft-lines">{needs.map((n, i) => <div className="draft-line" key={n.need_id}><input aria-label="Товар" value={n.product} onChange={(e) => editNeed(i, { product: e.target.value })}/><input aria-label="Количество" type="number" min="0.01" value={n.quantity} onChange={(e) => editNeed(i, { quantity: Number(e.target.value) })}/><select aria-label="Единица" value={n.unit} onChange={(e) => editNeed(i, { unit: e.target.value as Unit })}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button danger" type="button" onClick={() => { setNeeds((v) => v.filter((_, j) => i !== j)); setQuote(null); }}>Удалить</button></div>)}</div>{config.mode === 'http' && <p className="muted">API v1 принимает исходный текст каждой строки. Отдельные нормализованные количество и единица в /basket/optimize контракте отсутствуют; для безопасной переоценки строки используйте одиночный режим.</p>}</section>}
+          {needs.length > 0 && !quote && <section className="order-section"><div className="section-title"><h2>Потребности · черновик</h2><div className="footer-actions"><button className="button button-secondary" onClick={persistDraft} type="button">Сохранить</button><button className="button button-primary" disabled={loading} onClick={() => void calculateBasket(needs)} type="button">{loading ? 'Считаем…' : 'Пересчитать через API'}</button></div></div><div className="draft-lines">{needs.map((n, i) => <div className="draft-line" key={n.need_id}><input aria-label="Товар" value={n.product} onChange={(e) => editNeed(i, { product: e.target.value })}/><input aria-label="Количество" type="number" min="0.01" value={n.quantity} onChange={(e) => editNeed(i, { quantity: Number(e.target.value) })}/><select aria-label="Единица" value={n.unit} onChange={(e) => editNeed(i, { unit: e.target.value as Unit })}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button danger" type="button" onClick={() => { setNeeds((v) => v.filter((_, j) => i !== j)); setQuote(null); }}>Удалить</button></div>)}</div>{config.mode === 'http' && <p className="muted">Backend получает исходный текст и редактируемые количество/единицу отдельно; контекст сохраняет характеристики позиции.</p>}</section>}
           <section className="order-section"><div className="section-title"><h2>Состав заказа</h2><span className={`order-status ${quote ? 'is-ready' : error ? 'is-error' : ''}`}>{loading ? 'Расчёт…' : quote ? 'Полный заказ рассчитан' : error ? 'Требует внимания' : 'Черновик'}</span></div>
             {quote ? <div className="order-card">{quote.suppliers.map((supplier) => <div className="supplier-strip" key={supplier.supplier_id}><div><b>Поставщик {supplier.supplier_id}</b><small>Товары {rub(supplier.goods_total_rub)} · минимум {rub(supplier.min_order_rub)} · доставка {rub(supplier.delivery_rub)}</small></div><span className={`condition-chip ${supplier.min_order_met ? '' : 'warning'}`}>{supplier.min_order_met ? 'Условия выполнены' : `До минимума ${rub(supplier.shortfall_rub)}`}</span></div>)}
-              <div className="table-scroll"><table className="order-table"><thead><tr><th>Товар / offer_id</th><th>Нужно</th><th>Упаковки</th><th>Факт / излишек</th><th>Остаток</th><th>Товары</th><th>Действия</th></tr></thead><tbody>{quote.lines.map((l, i) => <tr key={l.need.need_id}><td className="long-name"><b>{l.offer.name}</b><small>{l.offer.offer_id} · {l.offer.supplier_id} · {l.offer.pack_quantity} {unitNames[l.offer.base_unit]} в упаковке</small>{l.explanation && <small>{l.explanation}</small>}</td><td>{fmt(l.requested_quantity ?? l.need.quantity)} {unitNames[l.requested_unit ?? l.need.unit]}</td><td>{l.packs} × {fmt(l.offer.pack_quantity)} {unitNames[l.offer.base_unit]}</td><td><b>{fmt(l.fulfilled_quantity)} {unitNames[l.offer.base_unit]}</b><small className="surplus">излишек {fmt(l.surplus_quantity)}</small></td><td>{l.offer.stock_packs} уп.</td><td><b>{rub(l.goods_total_rub)}</b></td><td><div className="row-actions"><button className="text-button" type="button" onClick={() => void compareLine(l)}>Сравнить</button><button className="text-button" type="button" onClick={() => setError(`Выбрано ${l.offer.offer_id}: ${l.explanation ?? 'подбор backend'}`)}>Почему?</button></div>{mode === 'single' && <div className="inline-edit"><input aria-label="Новое количество" type="number" min="0.01" defaultValue={l.need.quantity} id={`qty-${i}`}/><select aria-label="Единица количества" defaultValue={l.need.unit} id={`unit-${i}`}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button" onClick={() => { const q = Number((document.getElementById(`qty-${i}`) as HTMLInputElement).value); const u = (document.getElementById(`unit-${i}`) as HTMLSelectElement).value as Unit; void recalcSingle(l, q, u); }} type="button">Обновить</button></div>}</td></tr>)}</tbody></table></div>
+              <div className="table-scroll"><table className="order-table"><thead><tr><th>Товар / offer_id</th><th>Нужно</th><th>Упаковки</th><th>Факт / излишек</th><th>Остаток</th><th>Товары</th><th>Действия</th></tr></thead><tbody>{quote.lines.map((l, i) => <tr key={l.need.need_id}><td className="long-name"><b>{l.offer.name}</b><small>{l.offer.offer_id} · {l.offer.supplier_id} · {l.offer.pack_quantity} {unitNames[l.offer.base_unit]} в упаковке</small>{l.explanation && <small>{l.explanation}</small>}</td><td>{fmt(l.requested_quantity ?? l.need.quantity)} {unitNames[l.requested_unit ?? l.need.unit]}</td><td>{l.packs} × {fmt(l.offer.pack_quantity)} {unitNames[l.offer.base_unit]}</td><td><b>{fmt(l.fulfilled_quantity)} {unitNames[l.offer.base_unit]}</b><small className="surplus">излишек {fmt(l.surplus_quantity)} {unitNames[l.offer.base_unit]}</small></td><td>{l.offer.stock_packs} уп.</td><td><b>{rub(l.goods_total_rub)}</b></td><td><div className="row-actions"><button className="text-button" type="button" onClick={() => void compareLine(l)}>Сравнить</button><button className="text-button" type="button" onClick={() => setError(`Выбрано ${l.offer.offer_id}: ${l.explanation ?? 'подбор backend'}`)}>Почему?</button></div>{mode === 'single' && <div className="inline-edit"><input aria-label="Новое количество" type="number" min="0.01" defaultValue={l.need.quantity} id={`qty-${i}`}/><select aria-label="Единица количества" defaultValue={l.need.unit} id={`unit-${i}`}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button" onClick={() => { const q = Number((document.getElementById(`qty-${i}`) as HTMLInputElement).value); const u = (document.getElementById(`unit-${i}`) as HTMLSelectElement).value as Unit; void recalcSingle(l, q, u); }} type="button">Обновить</button></div>}</td></tr>)}</tbody></table></div>
               <div className="explanation"><div className="explanation-bar"/><div><h3>Объяснение выбора</h3><p>{quote.explanation}</p></div></div></div> : <div className="empty-state status-state"><div className="empty-mark">—</div><h3>{loading ? 'Подбираем предложения…' : error ? 'Результат не рассчитан' : 'Пока нет рассчитанных товаров'}</h3><p>{loading ? 'Запрос можно отменить в панели помощника.' : error || 'Отправьте запрос помощнику справа или загрузите подготовленный контрольный пример.'}</p>{error && <button className="button button-secondary" onClick={() => lastMessage && void send(lastMessage)} type="button">Повторить запрос</button>}{!quote && <button className="text-button" onClick={() => void send('Нужно 12 л пастеризованного молока 3,2% и 45 куриных яиц С1.')} type="button">Загрузить контрольный пример <span>→</span></button>}</div>}
           </section>
         </>}

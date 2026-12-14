@@ -1,8 +1,8 @@
 import type {
-  ApiConfig, AssistantRequest, AssistantResponse, BatchResponse, BasketLine, BasketNeed, CatalogFilters,
+  ApiConfig, AssistantRequest, AssistantResponse, BatchResponse, BasketLine, BasketNeed, BasketQuote, CatalogFilters,
   CatalogOffer, CompareRequest, ComparisonOption, OfficialAnswer, OfficialRequest, SupplierInfo,
 } from '../types/procurement';
-import type { BasketApiResponse, CompareApiResponse, HealthApiResponse, ProcurementApi, QuoteApiResponse } from './contracts';
+import type { BasketApiResponse, BasketRequest, CompareApiResponse, HealthApiResponse, ProcurementApi, QuoteApiResponse } from './contracts';
 
 export class HttpApiError extends Error {
   constructor(message: string, readonly status?: number, readonly code?: string) { super(message); this.name = 'HttpApiError'; }
@@ -81,7 +81,7 @@ export class HttpProcurementApi implements ProcurementApi {
     });
   }
 
-  async optimizeBasket(requests: OfficialRequest[], signal?: AbortSignal): Promise<BasketApiResponse> {
+  async optimizeBasket(requests: BasketRequest[], signal?: AbortSignal): Promise<BasketApiResponse> {
     return this.request<BasketApiResponse>('/basket/optimize', { method: 'POST', body: JSON.stringify({ requests }) }, signal);
   }
 
@@ -97,15 +97,39 @@ export class HttpProcurementApi implements ProcurementApi {
   }
 
   async chat(request: AssistantRequest, signal?: AbortSignal): Promise<AssistantResponse> {
-    if (request.mode === 'single') {
-      const response = await this.quote({ request_id: request.conversation_id, text: request.message }, signal);
-      return this.singleResponse(response, request.message, signal);
+    const response = await this.request<{
+      status: 'updated' | 'clarification_required' | 'no_feasible_basket';
+      assistant_message: string;
+      context: NonNullable<AssistantRequest['context']>;
+      basket: BasketApiResponse | null;
+    }>('/conversation/turn', { method: 'POST', body: JSON.stringify({ message: request.message, context: request.context }) }, signal);
+    const updated_needs: BasketNeed[] = response.context.items.map((item) => {
+      const source = request.current_needs.find((need) => need.need_id === item.request_id);
+      return source ? { ...source, original_text: item.text, quantity: item.quantity ?? source.quantity, unit: item.unit ?? source.unit }
+        : { need_id: item.request_id, product: item.text, quantity: item.quantity ?? 1, unit: item.unit ?? 'pcs', original_text: item.text };
+    });
+    if (response.status === 'clarification_required') return { status: 'clarification', assistant_message: response.assistant_message, updated_needs, context: response.context };
+    if (request.mode === 'single' && response.context.items.length === 1) {
+      const item = response.context.items[0];
+      const quote = item.quantity !== undefined
+        ? await this.recalculate({ request_id: item.request_id, text: item.text, quantity: item.quantity, unit: item.unit }, signal)
+        : await this.quote({ request_id: item.request_id, text: item.text }, signal);
+      const single = await this.singleResponse(quote, item.text, signal);
+      return single.status === 'ready'
+        ? { ...single, assistant_message: response.status === 'no_feasible_basket' ? `${single.assistant_message} (одиночный расчёт без корзинного MOQ)` : single.assistant_message, updated_needs: single.updated_needs, context: response.context }
+        : { ...single, updated_needs, context: response.context };
     }
-    return { status: 'unsupported', updated_needs: request.current_needs,
-      assistant_message: 'В API v1 нет метода разбора свободного сообщения в отдельные потребности корзины. Чтобы не показать частичный заказ как полный, добавьте каждую позицию отдельной строкой и нажмите «Пересчитать через API». Для диалога с изменением количества используйте режим «Одна позиция».' };
+    if (response.status === 'no_feasible_basket' || !response.basket || response.basket.status !== 'optimal') {
+      return { status: 'no_match', assistant_message: response.assistant_message, reason: response.basket?.status === 'no_feasible_basket' ? response.basket.reason : undefined, updated_needs, context: response.context };
+    }
+    const requests: BasketRequest[] = response.context.items.map((item) => ({ request_id: item.request_id, text: item.text, quantity: item.quantity, unit: item.unit }));
+    const normalized = await this.basketQuote(response.basket, requests, signal);
+    const quote: BasketQuote = { ...normalized, mode: request.mode };
+    const needs = quote.lines.map((line) => line.need);
+    return { status: 'ready', assistant_message: response.assistant_message, quote, updated_needs: needs, context: response.context };
   }
 
-  async basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: OfficialRequest[], signal?: AbortSignal) {
+  async basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: BasketRequest[], signal?: AbortSignal) {
     const catalog = this.catalogCache ?? await this.catalog({}, signal);
     const tariffs = await this.suppliers(signal);
     const tariffById = new Map(tariffs.map((item) => [item.supplier_id, item]));
@@ -124,9 +148,11 @@ export class HttpProcurementApi implements ProcurementApi {
         throw new HttpApiError(`Несогласованный ответ /basket/optimize для ${item.offer_id}: ${item.packs} упаковок каталога дают ${expectedQuantity} ${offer.base_unit}, API вернул ${item.quantity}.`);
       }
       const sourceRequest = requestById.get(item.need_id);
-      const need: BasketNeed = { need_id: item.need_id, product: offer.name, quantity: item.quantity - item.surplus,
-        unit: item.unit, category: offer.category, allowed_offer_ids: [offer.offer_id], original_text: sourceRequest?.text };
-      return { need, offer, packs: item.packs, fulfilled_quantity: item.quantity, surplus_quantity: item.surplus,
+      const requestedQuantity = sourceRequest?.quantity ?? item.quantity - item.surplus;
+      const requestedUnit = sourceRequest?.unit ?? item.unit;
+      const need: BasketNeed = { need_id: item.need_id, product: offer.name, quantity: requestedQuantity,
+        unit: requestedUnit, category: offer.category, allowed_offer_ids: [offer.offer_id], original_text: sourceRequest?.text };
+      return { need, requested_quantity: requestedQuantity, requested_unit: requestedUnit, offer, packs: item.packs, fulfilled_quantity: item.fulfilled_quantity ?? item.quantity, surplus_quantity: item.surplus,
         goods_total_rub: item.merchandise_rub, match_status: item.status, substitutions: item.substitutions, explanation: item.explanation };
     });
     return { mode: 'basket' as const, lines,
@@ -149,10 +175,12 @@ export class HttpProcurementApi implements ProcurementApi {
     const catalog = this.catalogCache ?? await this.catalog({}, signal);
     const offer = catalog.find((item) => item.offer_id === response.offer_id);
     if (!offer) throw new HttpApiError(`Ответ /quote содержит неизвестный offer_id ${response.offer_id}.`);
-    const need: BasketNeed = { need_id: response.request_id, product: offer.name, quantity: response.quantity,
-      unit: response.unit, category: offer.category, allowed_offer_ids: [offer.offer_id], original_text: originalText };
-    const quote = { mode: 'single' as const, lines: [{ need, offer, packs: response.packs,
-      fulfilled_quantity: response.quantity, surplus_quantity: 0, goods_total_rub: response.total_rub,
+    const requestedQuantity = response.requested_quantity ?? response.quantity;
+    const requestedUnit = response.requested_unit ?? response.unit;
+    const need: BasketNeed = { need_id: response.request_id, product: offer.name, quantity: requestedQuantity,
+      unit: requestedUnit, category: offer.category, allowed_offer_ids: [offer.offer_id], original_text: originalText };
+    const quote = { mode: 'single' as const, lines: [{ need, requested_quantity: requestedQuantity, requested_unit: requestedUnit, offer, packs: response.packs,
+      fulfilled_quantity: response.fulfilled_quantity ?? response.quantity, surplus_quantity: response.surplus ?? Math.max(0, response.quantity - requestedQuantity), goods_total_rub: response.total_rub,
       match_status: response.status }], suppliers: [{ supplier_id: offer.supplier_id,
         goods_total_rub: response.total_rub, min_order_rub: 0, delivery_rub: 0, min_order_met: true, shortfall_rub: 0 }],
       goods_total_rub: response.total_rub, delivery_total_rub: 0, total_rub: response.total_rub,

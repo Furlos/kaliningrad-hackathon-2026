@@ -19,6 +19,19 @@ test('one natural-language message splits into several product needs', async () 
   assert.equal(result.context.items.length, 2);
 });
 
+
+test('implicit egg units split the required natural-language control request', async () => {
+  const phrase = '12 л молока 3,2% пастеризованного и 45 яиц С1';
+  const parts = splitNaturalLanguageNeeds(phrase);
+  assert.equal(parts.length, 2);
+  assert.match(parts[1], /45 шт яиц/u);
+  const result = await conversationTurn({ message: phrase }, catalog, rules);
+  assert.equal(result.status, 'updated');
+  assert.equal(result.basket.total_rub, 1980);
+  assert.equal(result.basket.lines.find((line) => line.offer_id === 'P043').quantity, 90);
+  assert.equal(result.basket.lines.find((line) => line.offer_id === 'P043').surplus, 45);
+});
+
 test('dialog asks about missing item, carries context forward and preserves prior turn', async () => {
   const first = await conversationTurn({ message: 'Нужно 12 л' }, catalog, rules);
   assert.equal(first.status, 'clarification_required');

@@ -35,12 +35,12 @@ Response:
 ```json
 {
   "request_id": "front-123", "status": "exact", "offer_id": "P012",
-  "packs": 2, "quantity": 12, "unit": "l", "total_rub": 1056,
+  "packs": 2, "quantity": 12, "unit": "l", "requested_quantity": 12, "requested_unit": "l", "fulfilled_quantity": 12, "surplus": 0, "total_rub": 1056,
   "explanation": "…", "provider": "rules"
 }
 ```
 
-`status` is `exact`, `analog`, or `no_match`. For `no_match`, offer and numeric fields are null. A model only extracts request parameters. Matching, stock, price, pack rounding and supplier selection remain deterministic.
+`status` is `exact`, `analog`, or `no_match`. For `no_match`, offer and fulfillment fields are null. `/quote` and `/dialog/recalculate` also return `requested_quantity`, `requested_unit`, `fulfilled_quantity` and `surplus`; legacy `quantity` continues to equal delivered quantity. The official `/batch` JSON schema is unchanged. A model only extracts request parameters. Matching, stock, price, pack rounding and supplier selection remain deterministic.
 
 ### Compare offers
 

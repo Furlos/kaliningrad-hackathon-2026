@@ -46,10 +46,23 @@ test('egg pack comparison distinguishes single-item optimum from supplier-basket
   assert.equal(basket.total_rub, 1980);
 });
 
+test('recalculation keeps requested, delivered and surplus amounts separate for gram edits', async () => {
+  const result = await recalculateQuantity({ text: '750 г сливочное масло 82,5%', quantity: 750, unit: 'g' }, catalog, rules);
+  assert.equal(result.offer_id, 'P022');
+  assert.equal(result.requested_quantity, 0.75);
+  assert.equal(result.fulfilled_quantity, 1);
+  assert.equal(result.quantity, 1);
+  assert.equal(result.surplus, 0.25);
+  assert.equal(result.total_rub, 920);
+});
+
 test('dialog quantity update reparses source semantics and recalculates packs', async () => {
   const result = await recalculateQuantity({ text: '1 л молоко пастеризованное 3,2%', quantity: 2400, unit: 'ml' }, catalog, rules);
   assert.equal(result.unit, 'l');
-  assert.equal(result.quantity, 2.4);
+  assert.equal(result.quantity, 3);
+  assert.equal(result.requested_quantity, 2.4);
+  assert.equal(result.fulfilled_quantity, 3);
+  assert.ok(Math.abs(result.surplus - 0.6) < 1e-12);
   assert.equal(result.status, 'exact');
 });
 
@@ -65,7 +78,11 @@ test('HTTP API exposes catalog, suppliers, quote, compare, basket, dialog and of
   assert.equal((await post('quote', { request_id: 'q1', text: '5 л молока пастеризованного 3,2%' })).body.status, 'exact');
   assert.equal((await post('compare', { request_id: 'q2', text: '5 л молока пастеризованного 3,2%' })).body.status, 'ok');
   assert.equal((await post('basket/optimize', { requests: [{ request_id: 'q3', text: '12 л молока пастеризованного 3,2%' }] })).body.status, 'optimal');
-  assert.equal((await post('dialog/recalculate', { text: '1 л молоко пастеризованное 3,2%', quantity: 1, unit: 'l' })).body.quantity, 1);
+  const recalculated = (await post('dialog/recalculate', { text: '1 л молоко пастеризованное 3,2%', quantity: 2400, unit: 'ml' })).body;
+  assert.equal(recalculated.quantity, 3);
+  assert.equal(recalculated.requested_quantity, 2.4);
+  assert.equal(recalculated.fulfilled_quantity, 3);
+  assert.ok(Math.abs(recalculated.surplus - 0.6) < 1e-12);
   const batch = await post('batch', [{ request_id: 'q4', text: '5 л молока пастеризованного 3,2%' }]);
   assert.equal(batch.status, 200);
   assert.equal(batch.body[0].request_id, 'q4');

@@ -11,6 +11,10 @@ export type QuoteApiResponse = {
   packs: number | null;
   quantity: number | null;
   unit: 'kg' | 'g' | 'l' | 'ml' | 'pcs';
+  requested_quantity?: number | null;
+  requested_unit?: 'kg' | 'g' | 'l' | 'ml' | 'pcs' | null;
+  fulfilled_quantity?: number | null;
+  surplus?: number | null;
   total_rub: number | null;
   explanation?: string;
   provider?: string;
@@ -39,7 +43,7 @@ export type BasketApiResponse =
   | {
       status: 'optimal';
       lines: Array<{
-        need_id: string; offer_id: string; supplier_id: string; packs: number; quantity: number;
+        need_id: string; offer_id: string; supplier_id: string; packs: number; quantity: number; requested_quantity?: number; requested_unit?: CatalogOffer['base_unit']; fulfilled_quantity?: number;
         unit: CatalogOffer['base_unit']; surplus: number; merchandise_rub: number;
         status: 'exact' | 'analog'; substitutions: string[]; explanation: string;
       }>;
@@ -51,6 +55,8 @@ export type BasketApiResponse =
       total_rub: null; uncovered_need_ids: string[]; reason: string;
     };
 
+export type BasketRequest = OfficialRequest & { quantity?: number; unit?: CatalogOffer['base_unit'] };
+
 export type HealthApiResponse = { status?: string; provider?: string; ai_provider?: string; mode?: string };
 
 export interface ProcurementApi {
@@ -61,8 +67,8 @@ export interface ProcurementApi {
   chat(request: AssistantRequest, signal?: AbortSignal): Promise<AssistantResponse>;
   quote(request: OfficialRequest, signal?: AbortSignal): Promise<QuoteApiResponse>;
   compare(request: CompareRequest, signal?: AbortSignal): Promise<ComparisonOption[]>;
-  optimizeBasket(requests: OfficialRequest[], signal?: AbortSignal): Promise<BasketApiResponse>;
-  basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: OfficialRequest[], signal?: AbortSignal): Promise<BasketQuote>;
+  optimizeBasket(requests: BasketRequest[], signal?: AbortSignal): Promise<BasketApiResponse>;
+  basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: BasketRequest[], signal?: AbortSignal): Promise<BasketQuote>;
   recalculate(request: OfficialRequest & { quantity: number; unit?: CatalogOffer['base_unit'] }, signal?: AbortSignal): Promise<QuoteApiResponse>;
   batch(requests: OfficialRequest[], signal?: AbortSignal): Promise<BatchResponse>;
 }

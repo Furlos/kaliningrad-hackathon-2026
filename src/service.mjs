@@ -43,7 +43,11 @@ export async function quoteOne(request, catalog, provider) {
   assertText(request.text);
   const raw = await provider.extract(request);
   const spec = raw.quantityMicros === undefined ? validateExtractedSpec(raw, provider.constructor.name) : raw;
-  return { ...makeResult(request.request_id, spec, chooseOffer(spec, catalog)), provider: raw.source ?? provider.constructor.name };
+  const choice = chooseOffer(spec, catalog);
+  const result = makeResult(request.request_id, spec, choice);
+  return { ...result, requested_quantity: fromMicros(spec.quantityMicros), requested_unit: spec.unit,
+    fulfilled_quantity: result.quantity, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null,
+    provider: raw.source ?? provider.constructor.name };
 }
 
 export async function compareOffers(request, catalog, provider) {
@@ -63,7 +67,10 @@ export async function recalculateQuantity(input, catalog, provider) {
   const changed = normalizeUnitAmount(input.quantity, input.unit ?? spec.unit);
   const updated = { ...spec, quantityMicros: changed.quantityMicros, unit: changed.unit };
   const choice = chooseOffer(updated, catalog);
-  return { ...makeResult(input.request_id ?? 'dialog', updated, choice), quantity: fromMicros(changed.quantityMicros), provider: spec.source ?? provider.constructor.name };
+  const result = makeResult(input.request_id ?? 'dialog', updated, choice);
+  const fulfilled = result.quantity;
+  const requested = fromMicros(changed.quantityMicros);
+  return { ...result, requested_quantity: requested, requested_unit: changed.unit, fulfilled_quantity: fulfilled, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null, provider: spec.source ?? provider.constructor.name };
 }
 
 function prepareNeeds(requests, catalog, specs) {
@@ -120,7 +127,7 @@ export async function optimizeBasket(requests, catalog, provider) {
       const spec = byRequest.get(line.need_id);
       const offer = catalog.find((item) => item.offer_id === line.offer_id);
       const compatibility = awaitlessMatching.classifyCompatibility(spec, offer);
-      return { ...line, status: compatibility.level, substitutions: compatibility.mismatches, explanation: compatibility.level === 'analog' ? `Разрешённый аналог: ${compatibility.mismatches.map((m) => `${m.from} → ${m.to}`).join(', ')}` : 'Точное совпадение' };
+      return { ...line, requested_quantity: fromMicros(spec.quantityMicros), requested_unit: spec.unit, fulfilled_quantity: line.quantity, status: compatibility.level, substitutions: compatibility.mismatches, explanation: compatibility.level === 'analog' ? `Разрешённый аналог: ${compatibility.mismatches.map((m) => `${m.from} → ${m.to}`).join(', ')}` : 'Точное совпадение' };
     });
   }
   const providers = [...new Set(specs.map((spec) => spec.source ?? provider.constructor.name))];

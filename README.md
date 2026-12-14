@@ -1,39 +1,70 @@
-# АвтоСнаб — ядро закупщика
+# АвтоСнаб AI
 
-Прототип понимает заявку на русском языке, сопоставляет её с каталогом и рассчитывает поставку целыми упаковками. Стек приложения пока не выбран; интерфейс не входит в этот этап.
+Приложение состоит из React/Vite frontend и Node.js backend. Backend использует официальный каталог и детерминированные правила по умолчанию; подключение внешней OpenAI-compatible модели настраивается только на сервере. Эталонные ответы используются оценщиком и тестами, но не рабочим алгоритмом.
 
-Есть backend API для поиска предложения, общей корзины, сравнения, пересчёта количества, каталога и официального batch. Контракт запросов и ответов находится в [API.md](API.md).
+## Запуск локально
 
-## Быстрый запуск
+Требуются Node.js 24+ и Python 3.9+ (только для официального оценщика). Backend не имеет npm-зависимостей; frontend зависимости устанавливаются из lock-файла.
 
-Требуются Node.js 24+ и Python 3.9+ только для официального оценщика. У приложения нет npm-зависимостей.
+Terminal 1 — backend:
 
 ```bash
-node src/cli.mjs materials/examples.json submission.json
-python3 materials/evaluate.py materials/example_answers.json submission.json
-node --test
 cp .env.example .env
-node src/server.mjs
+npm start
 ```
 
 Windows PowerShell:
 
 ```powershell
-node src/cli.mjs materials/examples.json submission.json
-node --test
-py -3 materials/evaluate.py materials/example_answers.json submission.json
-node src/server.mjs
+Copy-Item .env.example .env
+npm start
 ```
 
-CLI принимает массив `{ "request_id", "text" }`, путь результата и опциональные `--catalog path` и `--provider rules|openai-compatible|auto`. По умолчанию работает локальный RulesProvider. `.env.example` показывает настройки OpenRouter free-compatible provider; ключ задаётся только локально. Эталонные ответы используются тестом и официальным оценщиком, не рабочим алгоритмом.
+Terminal 2 — frontend:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Откройте URL Vite из терминала (обычно `http://localhost:5173`). Для HTTP-запросов backend разрешите точный frontend origin через `CORS_ORIGIN` в `.env`, например `http://localhost:5173,http://127.0.0.1:5173`. Frontend по умолчанию вызывает `http://127.0.0.1:8787/api/v1`; если backend работает на другом адресе, задайте `VITE_API_BASE_URL` до `npm run dev` или измените адрес в настройках приложения.
+
+## Проверки
+
+```bash
+npm test
+node src/cli.mjs materials/examples.json /tmp/submission.json
+python3 materials/evaluate.py materials/example_answers.json /tmp/submission.json
+cd frontend
+npm ci
+npm run build
+npm test
+```
+
+`frontend/npm test` включает интеграционные проверки, поднимающие backend в процессе теста и вызывающие его через настоящий HTTP адаптер. GitHub Actions повторяет backend/optimizer тесты, production build frontend, TypeScript, frontend tests и требует официальный результат 60/60.
+
+## Функции и ограничения
+
+Рабочий backend поддерживает одиночные запросы и пересчёт, контекстный диалог, несколько позиций, сравнение предложений, каталог/поставщиков, полный расчёт корзины с остатками, MOQ и доставкой, а также официальный batch. Frontend добавляет импорт таблиц/CSV/XLSX/JSON и вставленного текста, CSV и JSON экспорт, локальные историю и аналитику, отмену запросов и responsive layout.
+
+Внешняя нейросеть необязательна: `AI_PROVIDER=rules` использует локальные правила без ключа. `openai-compatible` вызывает настроенный серверный endpoint; `auto` сообщает о реальном переходе на RulesProvider при сбое. Нет автоматического перехода frontend на mock. Mock остаётся только явно выбранным demo-режимом; в нём используются заранее подготовленные ответы. Экран входа и регистрации — демонстрационный, аккаунтов на сервере нет; история хранится в localStorage текущего браузера.
+
+## Production deployment
+
+Соберите frontend с HTTPS API URL:
+
+```bash
+cd frontend
+VITE_API_MODE=http VITE_API_BASE_URL=https://api.example.org/api/v1 npm run build
+```
+
+Разместите содержимое `frontend/dist/` как статический сайт в Space. Настройте backend отдельно как Node.js web service с `HOST=0.0.0.0`, `PORT` от платформы и `CORS_ORIGIN` равным точному HTTPS-origin сайта. Backend должен быть доступен только по HTTPS через хостинг или TLS reverse proxy. Для бесплатного пробного backend см. [DEPLOYMENT.md](DEPLOYMENT.md); шаги публикации frontend в Space — в [SPACE.md](SPACE.md). В браузерную сборку нельзя помещать `OPENAI_API_KEY` или другие секреты.
 
 ## Структура
 
-- `materials/` — неизменённые официальные материалы.
-- `src/` — загрузка каталога, нормализация, провайдеры, совместимость, расчёт, единый backend API и CLI.
-- `modules/basket-optimizer/` — интегрированный оптимизатор общей корзины.
-- `test/` — открытый набор и независимые регрессионные тесты.
-- `SPACE.md`, `AI_USAGE.md`, `ARCHITECTURE.md`, `TESTING.md` — ограничения публикации, роль ИИ и проверка.
-- `DEPLOYMENT.md` — бесплатное размещение backend и эксплуатационные ограничения.
-
-Установка Ollama приостановлена. RulesProvider работает без сети; OpenAI-compatible provider включается настройкой backend и не передаёт ключи браузеру.
+- `frontend/` — интерфейс, HTTP/mock adapters и frontend tests.
+- `src/` — API server, conversation, parsing, providers и procurement service.
+- `modules/basket-optimizer/` — минимизация полной корзины с проверкой остатков, MOQ и доставки.
+- `materials/` — официальный неизменённый каталог, запросы и эталонный оценщик.
+- `test/` — backend regression and API tests.

@@ -17,7 +17,7 @@ export function detectCategory(input) {
   }
   if (/молок|молоч|овсян[\p{L}]* напит/u.test(text)) return 'Молоко';
   if (/мук/u.test(text)) return 'Мука';
-  if (/яйц/u.test(text)) return 'Яйца';
+  if (/яйц|яиц/u.test(text)) return 'Яйца';
   if (/курин|куриц|грудк|индейк|индюш/u.test(text)) return 'Курица';
   if (/рис/u.test(text)) return 'Рис';
   return null;

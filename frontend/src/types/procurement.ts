@@ -69,11 +69,14 @@ export type BasketQuote = {
   official_result?: OfficialAnswer;
 };
 
+export type ConversationItem = { request_id: string; text: string; quantity?: number; unit?: Unit };
+export type ConversationContext = { items: ConversationItem[]; pending_text: string; history: Array<{ role: 'user' | 'assistant'; content: string }> };
+
 export type AssistantResponse =
-  | { status: 'ready'; assistant_message: string; quote: BasketQuote; updated_needs: BasketNeed[] }
-  | { status: 'clarification'; assistant_message: string; updated_needs: BasketNeed[] }
-  | { status: 'no_match'; assistant_message: string; reason?: string; updated_needs: BasketNeed[] }
-  | { status: 'unsupported'; assistant_message: string; updated_needs: BasketNeed[] };
+  | { status: 'ready'; assistant_message: string; quote: BasketQuote; updated_needs: BasketNeed[]; context?: ConversationContext }
+  | { status: 'clarification'; assistant_message: string; updated_needs: BasketNeed[]; context?: ConversationContext }
+  | { status: 'no_match'; assistant_message: string; reason?: string; updated_needs: BasketNeed[]; context?: ConversationContext }
+  | { status: 'unsupported'; assistant_message: string; updated_needs: BasketNeed[]; context?: ConversationContext };
 
 export type AssistantRequest = {
   message: string;
@@ -81,6 +84,7 @@ export type AssistantRequest = {
   conversation_id: string;
   current_needs: BasketNeed[];
   current_quote?: BasketQuote;
+  context?: ConversationContext;
 };
 
 export type ComparisonOption = {

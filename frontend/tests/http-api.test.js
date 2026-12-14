@@ -34,10 +34,13 @@ describe('HTTP adapter contract checks', () => {
     expect(quote.suppliers[0].min_order_rub).toBe(1000);
     expect(quote.suppliers[0].delivery_rub).toBe(0);
   });
-  it('refuses free-form basket assistant parsing that v1 does not provide', async () => {
+  it('sends free-form basket chat to conversation/turn without mock fallback', async () => {
     const api = new HttpProcurementApi({ mode: 'http', baseUrl: 'http://localhost/api/v1' });
-    const result = await api.chat({ mode: 'basket', message: 'добавь ещё два товара', conversation_id: 'x', current_needs: [] });
-    expect(result.status).toBe('unsupported');
-    expect(result.assistant_message).toMatch(/частичный заказ как полный/);
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ status: 'clarification_required', assistant_message: 'Уточните количество.', context: { items: [], pending_text: 'молоко', history: [] }, basket: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    globalThis.fetch = fetch;
+    const result = await api.chat({ mode: 'basket', message: 'молоко', conversation_id: 'x', current_needs: [], context: { items: [], pending_text: '', history: [] } });
+    expect(result.status).toBe('clarification');
+    expect(fetch.mock.calls[0][0]).toMatch(/\/conversation\/turn$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).context).toBeDefined();
   });
 });

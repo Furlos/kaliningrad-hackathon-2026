@@ -20,7 +20,8 @@ function splitCompound(text) {
 export function splitNaturalLanguageNeeds(message) {
   if (typeof message !== 'string' || !message.trim()) throw new Error('message must be a non-empty string');
   if (message.length > 2000) throw new Error('message exceeds 2000 characters');
-  return message.split(/[\n;]+/u).flatMap((part) => splitCompound(part.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())).filter(Boolean);
+  const normalizedMessage = message.replace(/(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s+(?=(?:курин(?:ое|ые|ых)?\s+)?яиц)/giu, '$1 шт ');
+  return normalizedMessage.split(/[\n;]+/u).flatMap((part) => splitCompound(part.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())).filter(Boolean);
 }
 
 function validateContext(context) {
