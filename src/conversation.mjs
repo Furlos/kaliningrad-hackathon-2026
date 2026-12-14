@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import { detectCategory } from './products.mjs';
+import { parseQuantity } from './units.mjs';
+import { fromMicros } from './catalog.mjs';
+import { optimizeBasket } from './service.mjs';
+
+const validItem = (item) => item && typeof item.request_id === 'string' && item.request_id.trim().length > 0 && item.request_id.length <= 128 && typeof item.text === 'string';
+function isCompleteNeed(text) { return Boolean(parseQuantity(text) && detectCategory(text)); }
+
+function splitCompound(text) {
+  const separators = [...text.matchAll(/\s+(?:и|а\s+также|плюс)\s+|,\s+/giu)];
+  for (const match of separators) {
+    const left = text.slice(0, match.index).trim();
+    const right = text.slice(match.index + match[0].length).trim();
+    if (isCompleteNeed(left) && isCompleteNeed(right)) return [...splitCompound(left), ...splitCompound(right)];
+  }
+  return [text.trim()];
+}
+
+export function splitNaturalLanguageNeeds(message) {
+  if (typeof message !== 'string' || !message.trim()) throw new Error('message must be a non-empty string');
+  if (message.length > 2000) throw new Error('message exceeds 2000 characters');
+  return message.split(/[\n;]+/u).flatMap((part) => splitCompound(part.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())).filter(Boolean);
+}
+
+function validateContext(context) {
+  if (context === undefined || context === null) return { items: [], pending_text: '', history: [] };
+  if (typeof context !== 'object' || Array.isArray(context) || !Array.isArray(context.items) || context.items.length > 24) throw new Error('context must contain at most 24 items');
+  if (context.items.some((item) => !validItem(item) || item.text.length > 2000)) throw new Error('context contains an invalid item');
+  if (new Set(context.items.map((item) => item.request_id)).size !== context.items.length) throw new Error('context contains duplicate item IDs');
+  if (context.items.some((item) => Object.keys(item).some((key) => !['request_id','text','quantity','unit'].includes(key)))) throw new Error('context item has an unsupported field');
+  if (context.pending_text !== undefined && (typeof context.pending_text !== 'string' || context.pending_text.length > 2000)) throw new Error('context pending_text is invalid');
+  const history = Array.isArray(context.history) ? context.history.slice(-12) : [];
+  if (history.some((turn) => !turn || !['user','assistant'].includes(turn.role) || typeof turn.content !== 'string' || turn.content.length > 2000)) throw new Error('context history is invalid');
+  return { items: context.items.map((item) => ({ ...item })), pending_text: context.pending_text ?? '', history };
+}
+
+function appendHistory(context, message, assistant) {
+  context.history = [...context.history, { role: 'user', content: message.slice(0, 2000) }, { role: 'assistant', content: assistant.slice(0, 2000) }].slice(-12);
+}
+
+function matchingContextItem(items, text) {
+  const category = detectCategory(text);
+  const matching = category ? items.filter((item) => detectCategory(item.text) === category) : [];
+  if (matching.length === 1) return matching[0];
+  if (!category && items.length === 1) return items[0];
+  return null;
+}
+
+function clarificationResponse(context, message, question) {
+  appendHistory(context, message, question);
+  return { status: 'clarification_required', assistant_message: question, context, basket: null };
+}
+
+export async function conversationTurn(input, catalog, provider) {
+  if (!input || typeof input.message !== 'string') throw new Error('message is required');
+  const message = input.message.trim();
+  if (!message || message.length > 2000) throw new Error('message must contain 1–2000 characters');
+  const context = validateContext(input.context);
+  const lower = message.toLocaleLowerCase('ru-RU');
+  const changedQuantity = parseQuantity(message);
+  const isQuantityEdit = changedQuantity && /колич|измен|замени|вместо|увелич|уменьш|сделай|поставь|давай\s+\d/u.test(lower);
+
+  if (isQuantityEdit && context.items.length) {
+    const target = matchingContextItem(context.items, message);
+    if (!target) return clarificationResponse(context, message, 'Какую позицию изменить? Уточните товар из текущей корзины.');
+    target.quantity = fromMicros(changedQuantity.quantityMicros);
+    target.unit = changedQuantity.unit;
+  } else {
+    const parts = splitNaturalLanguageNeeds(message);
+    const needs = parts.filter(isCompleteNeed);
+    if (needs.length === parts.length && needs.length > 0) {
+      if (context.items.length + needs.length > 24) throw new Error('Conversation basket supports at most 24 items');
+      context.items.push(...needs.map((text) => ({ request_id: randomUUID(), text })));
+      context.pending_text = '';
+    } else if (context.pending_text) {
+      const combined = `${context.pending_text} ${message}`.trim();
+      if (isCompleteNeed(combined)) {
+        context.items.push({ request_id: randomUUID(), text: combined });
+        context.pending_text = '';
+      } else {
+        context.pending_text = combined.slice(0, 2000);
+        return clarificationResponse(context, message, 'Уточните одновременно товар и количество, например: «молоко пастеризованное 3,2%, 5 л».');
+      }
+    } else if (context.items.length && !changedQuantity) {
+      const target = matchingContextItem(context.items, message);
+      if (!target) return clarificationResponse(context, message, 'К какой позиции относится уточнение? Назовите товар из текущей корзины.');
+      target.text = `${target.text}; ${message}`.slice(0, 2000);
+    } else {
+      context.pending_text = message;
+      return clarificationResponse(context, message, 'Уточните товар и количество для закупки, например: «Яйцо куриное С1, 45 штук».');
+    }
+  }
+
+  const basket = await optimizeBasket(context.items, catalog, provider);
+  const assistantMessage = basket.status === 'optimal'
+    ? `Корзина пересчитана: ${basket.lines.length} позиций, итог ${basket.total_rub} ₽.`
+    : 'Полную корзину по текущим ограничениям собрать не удалось. Уточните количество, характеристики или допустимую замену.';
+  appendHistory(context, message, assistantMessage);
+  return { status: basket.status === 'optimal' ? 'updated' : 'no_feasible_basket', assistant_message: assistantMessage, context, basket };
+}

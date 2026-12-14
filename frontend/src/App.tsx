@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import type { ApiConfig, AssistantResponse, BasketNeed, BasketQuote, CatalogOffer, ComparisonOption, HistoryEntry, OfficialRequest, SupplierInfo, Unit } from './types/procurement';
+import { createApi, initialApiConfig, readApiConfig, writeApiConfig } from './api';
+import './styles.css';
+
+type Section = 'Закупки' | 'Каталог' | 'Поставщики' | 'Импорт' | 'История' | 'Аналитика';
+type ChatMessage = { role: 'assistant' | 'user'; text: string; tone?: 'error' | 'success' };
+const NAV: Section[] = ['Закупки', 'Каталог', 'Поставщики', 'Импорт', 'История', 'Аналитика'];
+const HISTORY_KEY = 'autosnab.history.v1';
+const ID = () => `need-${Math.random().toString(36).slice(2, 8)}`;
+const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(n);
+const rub = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₽`;
+const units: Unit[] = ['kg', 'g', 'l', 'ml', 'pcs'];
+const unitNames: Record<Unit, string> = { kg: 'кг', g: 'г', l: 'л', ml: 'мл', pcs: 'шт' };
+
+function readHistory(): HistoryEntry[] {
+  try { const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); return Array.isArray(parsed) ? parsed : []; }
+  catch { return []; }
+}
+function saveHistory(items: HistoryEntry[]) { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); }
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type })); const a = document.createElement('a');
+  a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 300);
+}
+function csvCell(value: unknown) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
+function quoteCsv(quote: BasketQuote) {
+  const rows = [['need_id', 'offer_id', 'supplier_id', 'packs', 'requested_quantity', 'unit', 'actual_quantity', 'surplus', 'goods_rub'],
+    ...quote.lines.map((l) => [l.need.need_id, l.offer.offer_id, l.offer.supplier_id, l.packs, l.requested_quantity ?? l.need.quantity, l.requested_unit ?? l.need.unit, l.fulfilled_quantity, l.surplus_quantity, l.goods_total_rub])];
+  return '\ufeff' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
+}
+
+function App() {
+  const [section, setSection] = useState<Section>('Закупки');
+  const [config, setConfig] = useState<ApiConfig>(() => readApiConfig());
+  const api = useMemo(() => createApi(config), [config]);
+  const [health, setHealth] = useState('');
+  const [mode, setMode] = useState<'single' | 'basket'>('basket');
+  const [quote, setQuote] = useState<BasketQuote | null>(null);
+  const [needs, setNeeds] = useState<BasketNeed[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [lastMessage, setLastMessage] = useState('');
+  const [chat, setChat] = useState<ChatMessage[]>([{ role: 'assistant', text: 'Опишите потребность или загрузите контрольный пример. В демо режиме доступны только заранее подготовленные ответы.' }]);
+  const [clarification, setClarification] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const chatEnd = useRef<HTMLDivElement>(null);
+  const [catalog, setCatalog] = useState<CatalogOffer[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [suppliers, setSuppliers] = useState<SupplierInfo[]>([]);
+  const [catalogError, setCatalogError] = useState('');
+  const [search, setSearch] = useState('');
+  const [supplierFilter, setSupplierFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [sort, setSort] = useState<'name' | 'price_asc' | 'price_desc' | 'stock_desc'>('name');
+  const [stockOnly, setStockOnly] = useState(false);
+  const [detail, setDetail] = useState<CatalogOffer | null>(null);
+  const [compare, setCompare] = useState<ComparisonOption[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [history, setHistory] = useState<HistoryEntry[]>(() => readHistory());
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [period, setPeriod] = useState('all');
+  const [importRows, setImportRows] = useState<Array<{ request_id: string; text: string; valid: boolean; issue: string }>>([]);
+  const [importError, setImportError] = useState('');
+  const [batchAnswers, setBatchAnswers] = useState<Awaited<ReturnType<typeof api.batch>> | null>(null);
+  const [profileTab, setProfileTab] = useState<'profile' | 'settings' | 'login' | 'register' | null>(null);
+  const [authNote, setAuthNote] = useState('');
+  const [draftText, setDraftText] = useState('');
+  const [draftQty, setDraftQty] = useState('1');
+  const [draftUnit, setDraftUnit] = useState<Unit>('pcs');
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [historyDraftFilter, setHistoryDraftFilter] = useState<'all' | 'order' | 'draft'>('all');
+
+  useEffect(() => { writeApiConfig(config); }, [config]);
+  useEffect(() => { saveHistory(history); }, [history]);
+  useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [chat, loading]);
+  useEffect(() => {
+    const controller = new AbortController(); setCatalogError(''); setCatalogLoading(true);
+    Promise.all([api.catalog({}, controller.signal), api.suppliers(controller.signal), api.health(controller.signal)])
+      .then(([offers, shops, h]) => { setCatalog(offers); setSuppliers(shops); setHealth(`${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); })
+      .catch((e: unknown) => { if (!controller.signal.aborted) { setCatalogError(e instanceof Error ? e.message : 'Не удалось загрузить каталог.'); setHealth('нет связи'); setCatalogLoading(false); } });
+    return () => controller.abort();
+  }, [api, config.mode]);
+
+  const shownOffers = useMemo(() => catalog.filter((offer) => {
+    const q = search.toLocaleLowerCase('ru').trim();
+    return (!q || `${offer.offer_id} ${offer.name} ${offer.category} ${offer.supplier_id}`.toLocaleLowerCase('ru').includes(q))
+      && (!supplierFilter || offer.supplier_id === supplierFilter) && (!categoryFilter || offer.category === categoryFilter)
+      && (!stockOnly || offer.stock_packs > 0);
+  }).sort((a, b) => sort === 'price_asc' ? a.pack_price_rub - b.pack_price_rub : sort === 'price_desc' ? b.pack_price_rub - a.pack_price_rub : sort === 'stock_desc' ? b.stock_packs - a.stock_packs : a.name.localeCompare(b.name, 'ru')), [catalog, search, supplierFilter, categoryFilter, stockOnly, sort]);
+
+  const visibleHistory = useMemo(() => history.filter((h) => (historyDraftFilter === 'all' || h.kind === historyDraftFilter)
+    && (!historyQuery || `${h.title} ${h.message} ${h.id}`.toLocaleLowerCase('ru').includes(historyQuery.toLocaleLowerCase('ru')))), [history, historyDraftFilter, historyQuery]);
+  const dateThreshold = period === '30' ? Date.now() - 30 * 86400000 : period === '90' ? Date.now() - 90 * 86400000 : period === 'year' ? Date.now() - 365 * 86400000 : 0;
+  const analytics = useMemo(() => history.filter((h) => h.kind === 'order' && h.quote && new Date(h.created_at).getTime() >= dateThreshold), [history, dateThreshold]);
+  const spend = analytics.reduce((s, h) => s + (h.quote?.total_rub ?? 0), 0);
+  const supplierSpend = useMemo(() => {
+    const sums = new Map<string, number>(); analytics.forEach((h) => h.quote?.suppliers.forEach((s) => sums.set(s.supplier_id, (sums.get(s.supplier_id) ?? 0) + s.goods_total_rub + s.delivery_rub)));
+    return [...sums].sort((a, b) => b[1] - a[1]);
+  }, [analytics]);
+  const categorySpend = useMemo(() => {
+    const sums = new Map<string, number>(); analytics.forEach((h) => h.quote?.lines.forEach((l) => sums.set(l.offer.category, (sums.get(l.offer.category) ?? 0) + l.goods_total_rub)));
+    return [...sums].sort((a, b) => b[1] - a[1]);
+  }, [analytics]);
+
+  function addHistory(result: BasketQuote, title: string, text: string, needsSnapshot: BasketNeed[]) {
+    const entry: HistoryEntry = { id: `ord-${Date.now()}`, kind: 'order', created_at: new Date().toISOString(), title, message: text,
+      mode: result.mode, quote: result, needs: needsSnapshot, source: result.source };
+    setHistory((h) => [entry, ...h]);
+  }
+  function abort() { activeRequest.current?.abort(); activeRequest.current = null; setLoading(false); setError('Запрос отменён.'); }
+  async function send(textOverride?: string) {
+    const text = (textOverride ?? message).trim(); if (!text || loading) return;
+    setLastMessage(text); setMessage(''); setError(''); setClarification(false); setLoading(true);
+    setQuote(null);
+    const controller = new AbortController(); activeRequest.current = controller;
+    setChat((h) => [...h, { role: 'user', text }]);
+    try {
+      const response: AssistantResponse = await api.chat({ message: text, mode, conversation_id: `web-${Date.now()}`, current_needs: needs, current_quote: quote ?? undefined }, controller.signal);
+      setChat((h) => [...h, { role: 'assistant', text: response.assistant_message, tone: response.status === 'ready' ? 'success' : undefined }]);
+      if (response.status === 'ready') {
+        setQuote(response.quote); setNeeds(response.updated_needs); setError('');
+        addHistory(response.quote, response.quote.lines.map((l) => l.offer.name).slice(0, 2).join(', '), text, response.updated_needs);
+      } else if (response.status === 'clarification') setClarification(true);
+      else if (response.status === 'no_match') { setQuote(null); setError(response.reason ?? 'Подходящего полного заказа нет.'); }
+      else setError('Ответ не подготовлен для этого сценария. Результат не рассчитан.');
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      const msg = e instanceof Error ? e.message : 'Ошибка API'; setError(msg); setChat((h) => [...h, { role: 'assistant', text: msg, tone: 'error' }]);
+    } finally { if (activeRequest.current === controller) activeRequest.current = null; setLoading(false); }
+  }
+  function onComposerKey(e: KeyboardEvent<HTMLTextAreaElement>) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }
+  async function calculateBasket(list: BasketNeed[]) {
+    if (!list.length) return;
+    setLoading(true); setError(''); const controller = new AbortController(); activeRequest.current = controller;
+    try {
+      const reqs: OfficialRequest[] = list.map((n) => ({ request_id: n.need_id, text: n.original_text ?? n.product }));
+      const result = await api.optimizeBasket(reqs, controller.signal);
+      if (result.status === 'no_feasible_basket') { setQuote(null); setError(`Полную корзину собрать нельзя: ${result.reason} (${result.uncovered_need_ids.join(', ')}).`); setChat((h) => [...h, { role: 'assistant', text: 'Не удалось собрать полный заказ. Частичная корзина не показана.', tone: 'error' }]); return; }
+      const normalized = await api.basketQuote(result, reqs, controller.signal); setQuote(normalized); setNeeds(list);
+      addHistory(normalized, list.map((n) => n.product).slice(0, 2).join(', '), list.map((n) => n.original_text ?? n.product).join('; '), list);
+    } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Ошибка расчёта корзины.'); }
+    finally { setLoading(false); activeRequest.current = null; }
+  }
+  function saveDraft() {
+    const text = draftText.trim(); const q = Number(draftQty);
+    if (!text || !Number.isFinite(q) || q <= 0) { setImportError('Введите описание товара и количество больше нуля.'); return; }
+    const need: BasketNeed = { need_id: ID(), product: text, quantity: q, unit: draftUnit, original_text: `${text} ${q} ${unitNames[draftUnit]}` };
+    const next = [...needs, need]; setNeeds(next); setMode('basket'); setQuote(null); setSection('Закупки'); setDraftOpen(false); setDraftText(''); setError('Позиция добавлена в черновик. Пересчитайте корзину через API.');
+  }
+  async function compareLine(line: BasketQuote['lines'][number]) {
+    setCompareOpen(true); setCompareLoading(true); setCompare([]);
+    try { setCompare(await api.compare({ request_id: line.need.need_id, text: line.need.original_text ?? line.need.product, limit: 3 })); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сравнить предложения.'); }
+    finally { setCompareLoading(false); }
+  }
+  async function addOffer(offer: CatalogOffer) {
+    setDraftText(offer.name); setDraftQty('1'); setDraftUnit(offer.base_unit); setDraftOpen(true); setDetail(null);
+  }
+  function editNeed(index: number, patch: Partial<Pick<BasketNeed, 'quantity' | 'unit' | 'product'>>) {
+    setNeeds((list) => list.map((n, i) => i === index ? { ...n, ...patch, original_text: undefined } : n)); setQuote(null); setError('Потребность изменена. Нажмите «Пересчитать», чтобы получить новый результат API.');
+  }
+  async function recalcSingle(line: BasketQuote['lines'][number], quantity: number, unit: Unit) {
+    if (quantity <= 0) return;
+    setLoading(true); const controller = new AbortController(); activeRequest.current = controller;
+    try {
+      const response = await api.recalculate({ request_id: line.need.need_id, text: line.need.original_text ?? line.need.product,
+        quantity, unit }, controller.signal);
+      if (response.status === 'no_match') { setQuote(null); setError(response.explanation ?? 'После изменения количества нет полного предложения.'); return; }
+      const offers = await api.catalog({}, controller.signal); const offer = offers.find((o) => o.offer_id === response.offer_id);
+      if (!offer || response.packs === null || response.quantity === null || response.total_rub === null) throw new Error('Ответ пересчёта содержит неизвестный offer_id или неполные данные.');
+      const updatedNeed: BasketNeed = { ...line.need, quantity, unit, original_text: line.need.original_text };
+      const updatedQuote: BasketQuote = { mode: 'single', lines: [{ need: updatedNeed, requested_quantity: quantity, requested_unit: unit,
+        offer, packs: response.packs, fulfilled_quantity: response.quantity, surplus_quantity: Math.max(0, response.quantity - quantity),
+        goods_total_rub: response.total_rub, match_status: response.status }], suppliers: [{ supplier_id: offer.supplier_id,
+        goods_total_rub: response.total_rub, min_order_rub: 0, delivery_rub: 0, min_order_met: true, shortfall_rub: 0 }],
+        goods_total_rub: response.total_rub, delivery_total_rub: 0, total_rub: response.total_rub,
+        explanation: response.explanation ?? 'Количество пересчитано backend API.', source: config.mode === 'mock' ? 'mock' : 'api' };
+      setQuote(updatedQuote); setNeeds([updatedNeed]); addHistory(updatedQuote, line.need.product, `Изменено количество: ${quantity} ${unitNames[unit]}`, [updatedNeed]);
+    } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Ошибка API.'); }
+    finally { activeRequest.current = null; setLoading(false); }
+  }
+  function importFile(file?: File) {
+    if (!file) return; setImportError(''); setBatchAnswers(null);
+    const reader = new FileReader(); reader.onload = async () => {
+      try {
+        if (file.name.toLowerCase().endsWith('.json')) {
+          const parsed = JSON.parse(new TextDecoder().decode(reader.result as ArrayBuffer));
+          if (!Array.isArray(parsed)) throw new Error('Ожидается официальный JSON-массив {request_id,text}.');
+          const jsonRows = parsed.map((item, i) => ({ request_id: String(item.request_id ?? `import-${i + 1}`), text: String(item.text ?? ''), valid: Boolean(String(item.text ?? '').trim()), issue: item.text ? '' : 'Не заполнен text' }));
+          setImportRows(jsonRows); if (!jsonRows.length) setImportError('JSON-массив пуст.'); return;
+        }
+        const XLSX = await import('xlsx');
+        const workbook = XLSX.read(reader.result, { type: 'array' }); const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+        const parsed = rows.map((row, i) => {
+          const norm = new Map(Object.entries(row).map(([k, v]) => [k.toLocaleLowerCase('ru').trim(), String(v).trim()]));
+          const text = norm.get('text') ?? norm.get('текст') ?? norm.get('товар') ?? norm.get('наименование') ?? '';
+          const reqId = norm.get('request_id') ?? norm.get('id') ?? `import-${i + 1}`;
+          const unit = norm.get('unit') ?? norm.get('единица') ?? norm.get('ед.изм.') ?? '';
+          const qty = norm.get('quantity') ?? norm.get('количество') ?? '';
+          const supported = !unit || /^(kg|g|l|ml|pcs|кг|г|л|мл|шт|штук(а|и)?)$/i.test(unit);
+          const issue = !text ? 'Не заполнен текст товара' : !supported ? `Некорректная единица: ${unit}` : qty && !unit ? 'Не указана единица измерения' : qty && (!Number.isFinite(Number(qty)) || Number(qty) <= 0) ? 'Некорректное количество' : '';
+          return { request_id: reqId, text, valid: !issue, issue };
+        });
+        setImportRows(parsed); if (!parsed.length) setImportError('В файле нет строк с заголовками.');
+      } catch (e) { setImportError(e instanceof Error ? e.message : 'Не удалось прочитать файл.'); }
+    }; reader.onerror = () => setImportError('Браузер не смог прочитать файл.'); reader.readAsArrayBuffer(file);
+  }
+  function importPasted(text: string) {
+    const rows = text.trim().split(/\r?\n/).map((line) => line.split(/[\t;]/));
+    const data = rows[0]?.[0]?.toLocaleLowerCase('ru').includes('товар') || rows[0]?.[0]?.toLowerCase().includes('text') ? rows.slice(1) : rows;
+    setImportRows(data.filter((r) => r.some((c) => c.trim())).map((r, i) => {
+      const content = r.map((c) => c.trim());
+      const value = content.filter(Boolean).join(' ');
+      const quantity = content[1] ?? ''; const unit = content[2] ?? '';
+      const validUnit = !unit || /^(kg|g|l|ml|pcs|кг|г|л|мл|шт|штук(а|и)?)$/i.test(unit);
+      const issue = !value ? 'Не указан текст товара' : quantity && (!Number.isFinite(Number(quantity.replace(',', '.'))) || Number(quantity.replace(',', '.')) <= 0) ? 'Некорректное количество' : !validUnit ? `Некорректная единица: ${unit}` : quantity && !unit ? 'Не указана единица измерения' : '';
+      return { request_id: `paste-${i + 1}`, text: value, valid: !issue, issue };
+    }));
+    setBatchAnswers(null); setImportError('');
+  }
+  async function runImport() {
+    const requests = importRows.map(({ request_id, text }) => ({ request_id, text })).filter((r) => r.text.trim());
+    if (!requests.length || importRows.some((r) => !r.valid)) { setImportError('Исправьте строки с ошибками перед отправкой.'); return; }
+    setLoading(true); setImportError('');
+    try { const result = await api.batch(requests); setBatchAnswers(result); if (result.unsupported_ids.length) setImportError(`Демо API не содержит результатов для: ${result.unsupported_ids.join(', ')}.`); }
+    catch (e) { setImportError(e instanceof Error ? e.message : 'Ошибка пакетной обработки.'); }
+    finally { setLoading(false); }
+  }
+  function exportBatch() {
+    if (!batchAnswers) return;
+    download('autosnab-submission.json', JSON.stringify(batchAnswers.answers, null, 2), 'application/json');
+  }
+  function repeatHistory(item: HistoryEntry) { setMode(item.mode); setNeeds(item.needs); setQuote(null); setSection('Закупки'); if (item.message) { setMessage(item.message); setError('Заявка восстановлена. Нажмите «Отправить» для повторного расчёта.'); } }
+  function persistDraft() { if (!needs.length) return; setHistory((h) => [{ id: `draft-${Date.now()}`, kind: 'draft', created_at: new Date().toISOString(), title: needs.map((n) => n.product).slice(0, 2).join(', '), message: needs.map((n) => n.original_text ?? n.product).join('; '), mode, needs: structuredClone(needs), source: config.mode === 'mock' ? 'mock' : 'api' }, ...h]); setError('Черновик сохранён в истории этого браузера.'); }
+  const changeMode = (next: 'mock' | 'http') => { setConfig((c) => ({ ...c, mode: next })); setQuote(null); setError(''); setHealth('подключаемся…'); };
+
+  return <div className="app-shell functional-shell">
+    <aside className={`sidebar ${mobileNav ? 'mobile-nav-open' : ''}`}>
+      <div className="brand"><div className="brand-mark">А</div><span>АвтоСнаб.</span><button className="mobile-only icon-button" onClick={() => setMobileNav(false)} aria-label="Закрыть меню">×</button></div>
+      <div className="workspace-switch"><span className="workspace-avatar">А</span><span className="workspace-copy"><b>АвтоСнаб AI</b><small>{config.mode === 'mock' ? 'Демо-пространство' : 'Backend API'}</small></span></div>
+      <div className="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
+      <nav className="side-nav" aria-label="Разделы">{NAV.map((item, i) => <button key={item} type="button" className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => { setSection(item); setMobileNav(false); }}><span className="nav-number">0{i + 1}</span><span>{item}</span></button>)}</nav>
+      <div className="sidebar-bottom"><div className="sidebar-rule"/><button className="guest-profile" onClick={() => setProfileTab('profile')} type="button"><span className="guest-avatar">Г</span><span className="guest-copy"><b>Гость</b><small>Без регистрации</small></span><span>⚙</span></button></div>
+    </aside>
+    <main className="workspace">
+      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className={`api-chip ${config.mode}`}>{config.mode === 'mock' ? 'Демо API' : 'Backend API'} · {health || '…'}</span><button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
+      <div className="main-scroll"><div className="content-wrap">
+        <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {config.mode === 'mock' ? 'ДЕМОНСТРАЦИЯ' : 'API'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Подберите предложения и соберите полный заказ с учётом условий поставщиков.' : section === 'Каталог' ? 'Официальный синтетический каталог предложений.' : section === 'Поставщики' ? 'Тарифы и наличие по пяти поставщикам.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетной обработки.' : section === 'История' ? 'Рассчитанные заявки и сохранённые черновики.' : 'Показатели рассчитываются из сохранённой истории закупок.'}</p></div><button className="button button-secondary new-request" onClick={() => { setSection('Закупки'); setQuote(null); setNeeds([]); setError(''); setChat((h) => [...h, { role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} type="button">＋ Новая заявка</button></div>
+
+        {section === 'Закупки' && <>
+          <div className="mode-tabs"><button className={mode === 'single' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('single')} type="button">Одна позиция</button><button className={mode === 'basket' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('basket')} type="button">Общая корзина</button><button className="tab-inactive" onClick={() => setDraftOpen(true)} type="button">＋ Добавить вручную</button></div>
+          <section className="summary" aria-label="Итог закупки"><div className="metric metric-total"><span>К оплате</span><b>{quote ? rub(quote.total_rub) : '— ₽'}</b><small>{quote ? `Товары ${rub(quote.goods_total_rub)} · доставка ${rub(quote.delivery_total_rub)}` : 'Полный заказ ещё не рассчитан'}</small></div><div className="metric"><span>Позиции</span><b>{quote?.lines.length ?? needs.length}</b><small>Товарных позиций</small></div><div className="metric"><span>Поставщики</span><b>{quote?.suppliers.length ?? '—'}</b><small>{quote ? 'После оптимизации' : 'Определятся при расчёте'}</small></div></section>
+          {needs.length > 0 && !quote && <section className="order-section"><div className="section-title"><h2>Потребности · черновик</h2><div className="footer-actions"><button className="button button-secondary" onClick={persistDraft} type="button">Сохранить</button><button className="button button-primary" disabled={loading} onClick={() => void calculateBasket(needs)} type="button">{loading ? 'Считаем…' : 'Пересчитать через API'}</button></div></div><div className="draft-lines">{needs.map((n, i) => <div className="draft-line" key={n.need_id}><input aria-label="Товар" value={n.product} onChange={(e) => editNeed(i, { product: e.target.value })}/><input aria-label="Количество" type="number" min="0.01" value={n.quantity} onChange={(e) => editNeed(i, { quantity: Number(e.target.value) })}/><select aria-label="Единица" value={n.unit} onChange={(e) => editNeed(i, { unit: e.target.value as Unit })}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button danger" type="button" onClick={() => { setNeeds((v) => v.filter((_, j) => i !== j)); setQuote(null); }}>Удалить</button></div>)}</div>{config.mode === 'http' && <p className="muted">API v1 принимает исходный текст каждой строки. Отдельные нормализованные количество и единица в /basket/optimize контракте отсутствуют; для безопасной переоценки строки используйте одиночный режим.</p>}</section>}
+          <section className="order-section"><div className="section-title"><h2>Состав заказа</h2><span className={`order-status ${quote ? 'is-ready' : error ? 'is-error' : ''}`}>{loading ? 'Расчёт…' : quote ? 'Полный заказ рассчитан' : error ? 'Требует внимания' : 'Черновик'}</span></div>
+            {quote ? <div className="order-card">{quote.suppliers.map((supplier) => <div className="supplier-strip" key={supplier.supplier_id}><div><b>Поставщик {supplier.supplier_id}</b><small>Товары {rub(supplier.goods_total_rub)} · минимум {rub(supplier.min_order_rub)} · доставка {rub(supplier.delivery_rub)}</small></div><span className={`condition-chip ${supplier.min_order_met ? '' : 'warning'}`}>{supplier.min_order_met ? 'Условия выполнены' : `До минимума ${rub(supplier.shortfall_rub)}`}</span></div>)}
+              <div className="table-scroll"><table className="order-table"><thead><tr><th>Товар / offer_id</th><th>Нужно</th><th>Упаковки</th><th>Факт / излишек</th><th>Остаток</th><th>Товары</th><th>Действия</th></tr></thead><tbody>{quote.lines.map((l, i) => <tr key={l.need.need_id}><td className="long-name"><b>{l.offer.name}</b><small>{l.offer.offer_id} · {l.offer.supplier_id} · {l.offer.pack_quantity} {unitNames[l.offer.base_unit]} в упаковке</small>{l.explanation && <small>{l.explanation}</small>}</td><td>{fmt(l.requested_quantity ?? l.need.quantity)} {unitNames[l.requested_unit ?? l.need.unit]}</td><td>{l.packs} × {fmt(l.offer.pack_quantity)} {unitNames[l.offer.base_unit]}</td><td><b>{fmt(l.fulfilled_quantity)} {unitNames[l.offer.base_unit]}</b><small className="surplus">излишек {fmt(l.surplus_quantity)}</small></td><td>{l.offer.stock_packs} уп.</td><td><b>{rub(l.goods_total_rub)}</b></td><td><div className="row-actions"><button className="text-button" type="button" onClick={() => void compareLine(l)}>Сравнить</button><button className="text-button" type="button" onClick={() => setError(`Выбрано ${l.offer.offer_id}: ${l.explanation ?? 'подбор backend'}`)}>Почему?</button></div>{mode === 'single' && <div className="inline-edit"><input aria-label="Новое количество" type="number" min="0.01" defaultValue={l.need.quantity} id={`qty-${i}`}/><select aria-label="Единица количества" defaultValue={l.need.unit} id={`unit-${i}`}>{units.map((u) => <option value={u} key={u}>{unitNames[u]}</option>)}</select><button className="text-button" onClick={() => { const q = Number((document.getElementById(`qty-${i}`) as HTMLInputElement).value); const u = (document.getElementById(`unit-${i}`) as HTMLSelectElement).value as Unit; void recalcSingle(l, q, u); }} type="button">Обновить</button></div>}</td></tr>)}</tbody></table></div>
+              <div className="explanation"><div className="explanation-bar"/><div><h3>Объяснение выбора</h3><p>{quote.explanation}</p></div></div></div> : <div className="empty-state status-state"><div className="empty-mark">—</div><h3>{loading ? 'Подбираем предложения…' : error ? 'Результат не рассчитан' : 'Пока нет рассчитанных товаров'}</h3><p>{loading ? 'Запрос можно отменить в панели помощника.' : error || 'Отправьте запрос помощнику справа или загрузите подготовленный контрольный пример.'}</p>{error && <button className="button button-secondary" onClick={() => lastMessage && void send(lastMessage)} type="button">Повторить запрос</button>}{!quote && <button className="text-button" onClick={() => void send('Нужно 12 л пастеризованного молока 3,2% и 45 куриных яиц С1.')} type="button">Загрузить контрольный пример <span>→</span></button>}</div>}
+          </section>
+        </>}
+
+        {section === 'Каталог' && <section className="section-panel"><div className="filter-bar"><input placeholder="Название или offer_id" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Поиск по каталогу"/><select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="">Все категории</option>{[...new Set(catalog.map((o) => o.category))].sort().map((c) => <option key={c}>{c}</option>)}</select><select value={supplierFilter} onChange={(e) => setSupplierFilter(e.target.value)}><option value="">Все поставщики</option>{suppliers.map((s) => <option key={s.supplier_id}>{s.supplier_id}</option>)}</select><select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="name">Название</option><option value="price_asc">Сначала дешевле</option><option value="price_desc">Сначала дороже</option><option value="stock_desc">Больше остаток</option></select><label className="check-filter"><input type="checkbox" checked={stockOnly} onChange={(e) => setStockOnly(e.target.checked)}/> В наличии</label></div>{catalogError && <p className="error-banner">{catalogError}</p>}{catalogLoading ? <div className="empty-state"><h3>Загружаем официальный каталог…</h3></div> : shownOffers.length ? <div className="catalog-list">{shownOffers.map((o) => <article key={o.offer_id} className="catalog-row"><button className="catalog-name" onClick={() => setDetail(o)} type="button"><b>{o.name}</b><small>{o.offer_id} · {o.category} · Поставщик {o.supplier_id}</small><small>Упаковка: {fmt(o.pack_quantity)} {unitNames[o.base_unit]} · остаток {o.stock_packs} уп.</small></button><strong>{rub(o.pack_price_rub)}</strong><button className="button button-secondary" type="button" onClick={() => void addOffer(o)}>В закупку</button></article>)}</div> : <div className="empty-state"><h3>{catalogError ? 'Каталог недоступен' : 'Предложений не найдено'}</h3><p>Измените фильтры или режим подключения.</p><button className="text-button" onClick={() => { setSearch(''); setSupplierFilter(''); setCategoryFilter(''); setStockOnly(false); }}>Сбросить фильтры</button></div>}</section>}
+
+        {section === 'Поставщики' && <section className="supplier-grid">{suppliers.map((s) => <article key={s.supplier_id} className="supplier-card"><div className="supplier-card-head"><b>{s.supplier_id}</b><span className="demo-chip">{config.mode === 'mock' ? 'демо-тариф' : 'тариф API'}</span></div><p>Минимальный заказ <strong>{rub(s.min_order_rub)}</strong></p><p>Доставка <strong>{rub(s.delivery_rub)}</strong></p><p>Предложений <strong>{s.offer_count}</strong> · в наличии <strong>{s.in_stock_count}</strong></p><button className="text-button" type="button" onClick={() => { setSupplierFilter(s.supplier_id); setSection('Каталог'); }}>Предложения поставщика →</button></article>)}</section>}
+
+        {section === 'Импорт' && <section className="section-panel import-panel"><div className="notice"><b>Демо и backend работают по-разному.</b> Демо возвращает только подготовленные результаты. Неизвестные строки не получают выдуманный ответ.</div><label className="file-drop">Загрузить CSV, XLSX или официальный JSON<input type="file" accept=".csv,.xlsx,.xls,.json" onChange={(e) => importFile(e.target.files?.[0])}/><small>Таблицы: столбец text / товар. JSON: массив объектов request_id + text</small></label><label className="paste-label">Или вставьте табличный текст<textarea rows={4} placeholder="Товар\tКоличество\tЕдиница" onBlur={(e) => e.target.value.trim() && importPasted(e.target.value)}/></label>{importError && <p className="error-banner">{importError}</p>}{importRows.length > 0 && <><div className="section-title"><h2>Предварительный просмотр · {importRows.length}</h2><button className="button button-primary" disabled={loading || importRows.some((r) => !r.valid)} onClick={() => void runImport()} type="button">{loading ? 'Обработка…' : 'Отправить на расчёт'}</button></div><div className="table-scroll"><table className="order-table import-table"><thead><tr><th>ID</th><th>Текст потребности</th><th>Проверка</th><th></th></tr></thead><tbody>{importRows.map((row, i) => <tr key={row.request_id}><td>{row.request_id}</td><td><input value={row.text} onChange={(e) => setImportRows((rows) => rows.map((r, j) => j === i ? { ...r, text: e.target.value, valid: Boolean(e.target.value.trim()), issue: e.target.value.trim() ? '' : 'Не указан текст товара' } : r))}/></td><td className={row.valid ? 'valid-text' : 'invalid-text'}>{row.valid ? 'Готово' : row.issue}</td><td><button className="text-button danger" onClick={() => setImportRows((r) => r.filter((_, j) => j !== i))} type="button">Удалить</button></td></tr>)}</tbody></table></div></>}{batchAnswers && <div className="batch-results"><div className="section-title"><h2>Ответ пакетного API</h2><button className="button button-secondary" onClick={exportBatch} disabled={batchAnswers.unsupported_ids.length > 0} type="button">Экспорт конкурсного JSON</button></div><p>{batchAnswers.source === 'mock' ? 'Подготовленные ответы mock API' : 'Ответ backend API'} · {batchAnswers.answers.length} строк{batchAnswers.unsupported_ids.length ? ` · нет результата для ${batchAnswers.unsupported_ids.join(', ')}` : ''}</p><pre>{JSON.stringify(batchAnswers.answers, null, 2)}</pre></div>}</section>}
+
+        {section === 'История' && <section className="section-panel"><div className="filter-bar"><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки сохраняются здесь и после перезагрузки.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
+
+        {section === 'Аналитика' && <section className="section-panel"><div className="filter-bar"><span>Период</span><select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="all">Всё время</option><option value="30">30 дней</option><option value="90">90 дней</option><option value="year">12 месяцев</option></select></div><div className="summary analytics-summary"><div className="metric metric-total"><span>Расходы</span><b>{rub(spend)}</b><small>По сохранённым полным заказам</small></div><div className="metric"><span>Закупки</span><b>{analytics.length}</b><small>В выбранном периоде</small></div><div className="metric"><span>Средний заказ</span><b>{analytics.length ? rub(Math.round(spend / analytics.length)) : '—'}</b><small>Рассчитано из истории</small></div></div><div className="analytics-grid"><article className="chart-panel"><h2>Расходы по поставщикам</h2>{supplierSpend.length ? supplierSpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...supplierSpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel"><h2>Расходы по категориям</h2>{categorySpend.length ? categorySpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...categorySpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel trend-panel"><h2>Динамика закупок</h2>{analytics.length ? <div className="trend-list">{[...analytics].reverse().map((h) => <div key={h.id}><time>{new Date(h.created_at).toLocaleDateString('ru-RU')}</time><span>{h.title}</span><b>{rub(h.quote?.total_rub ?? 0)}</b></div>)}</div> : <p className="muted">Нет сохранённых заказов. Экономия не рассчитывается и не показывается.</p>}</article></div></section>}
+      </div></div>
+      {section === 'Закупки' && <footer className="workspace-footer"><span>{quote ? `Источник: ${quote.source === 'mock' ? 'подготовленный demo API' : 'backend API'}` : 'Гостевой режим · заказ не отправляется поставщикам'}</span><div className="footer-actions"><button className="button button-secondary" disabled={!quote} onClick={() => quote && download('autosnab-zakupka.csv', quoteCsv(quote), 'text/csv;charset=utf-8')} type="button">Экспорт CSV</button><button className="button button-secondary" disabled={!quote?.official_result} onClick={() => quote?.official_result && download('autosnab-submission.json', JSON.stringify([quote.official_result], null, 2), 'application/json')} type="button">Официальный JSON</button></div></footer>}
+    </main>
+    <aside className="assistant"><header className="assistant-header"><div className="assistant-title"><span className="assistant-icon">✦</span><b>ИИ-ассистент</b></div><label className="assistant-mode"><input type="checkbox" checked={config.mode === 'http'} onChange={(e) => changeMode(e.target.checked ? 'http' : 'mock')}/>{config.mode === 'mock' ? 'Демо' : 'API'}</label></header><div className="assistant-status">{config.mode === 'mock' ? 'Подготовленные ответы · demo' : `Backend · ${health || config.baseUrl}`}</div><div className="chat-messages" aria-live="polite">{chat.map((m, i) => <div key={`${i}-${m.role}`} className={`chat-message ${m.role === 'user' ? 'user-message' : 'assistant-message'} ${m.tone ?? ''}`}><small>{m.role === 'user' ? 'Вы' : 'АвтоСнаб AI'}</small><p>{m.text}</p></div>)}{loading && <div className="typing-indicator"><span/><span/><span/><small>Обрабатываю запрос…</small></div>}<div ref={chatEnd}/></div>{clarification && <div className="quick-prompts"><span>Уточните параметры:</span><button onClick={() => setMessage('12 л пастеризованного молока 3,2%')} type="button">Количество и характеристики</button></div>}{error && <div className="assistant-error"><span>{error}</span>{lastMessage && !loading && <button onClick={() => void send(lastMessage)} type="button">Повторить</button>}</div>}<div className="quick-prompts"><button onClick={() => void send('Нужно 12 л пастеризованного молока 3,2% и 45 куриных яиц С1.')} type="button">Контрольная корзина</button><button onClick={() => setDraftOpen(true)} type="button">Добавить строку</button></div><form className="chat-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); void send(); }}><textarea value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={onComposerKey} rows={3} placeholder="Опишите потребность…" aria-label="Сообщение для помощника"/><div className="composer-bottom"><span>Enter — отправить · Shift+Enter — новая строка</span>{loading ? <button className="button button-secondary" type="button" onClick={abort}>Отменить</button> : <button className="button button-primary" type="submit" disabled={!message.trim()}>Отправить ↑</button>}</div></form><div className="assistant-footnote">{config.mode === 'mock' ? 'Ответы доступны только для заготовленных сценариев.' : 'Запросы отправляются в API. Ключи провайдера остаются на сервере.'}</div></aside>
+    <button className="mobile-chat-trigger" onClick={() => document.querySelector('.assistant')?.classList.toggle('mobile-open')} type="button">Открыть помощника</button>
+    {draftOpen && <Modal title="Добавить потребность" close={() => setDraftOpen(false)}><p className="muted">Введите исходное описание. Семантический разбор выполняется backend; демо обработает только известные примеры.</p><label>Описание товара<textarea value={draftText} onChange={(e) => setDraftText(e.target.value)} placeholder="Например: 12 л пастеризованного молока 3,2%"/></label><div className="draft-fields"><label>Количество<input type="number" min="0.01" value={draftQty} onChange={(e) => setDraftQty(e.target.value)}/></label><label>Единица<select value={draftUnit} onChange={(e) => setDraftUnit(e.target.value as Unit)}>{units.map((u) => <option key={u} value={u}>{unitNames[u]}</option>)}</select></label></div><div className="dialog-foot"><button className="button button-secondary" onClick={() => setDraftOpen(false)}>Отмена</button><button className="button button-primary" onClick={saveDraft}>Добавить в черновик</button></div></Modal>}
+    {detail && <Modal title={detail.name} close={() => setDetail(null)}><div className="detail-facts"><p><b>offer_id:</b> {detail.offer_id}</p><p><b>Поставщик:</b> {detail.supplier_id}</p><p><b>Категория:</b> {detail.category}</p><p><b>Упаковка:</b> {fmt(detail.pack_quantity)} {unitNames[detail.base_unit]}</p><p><b>Цена:</b> {rub(detail.pack_price_rub)}</p><p><b>Остаток:</b> {detail.stock_packs} уп.</p><p className="muted">Только поля официального синтетического каталога.</p></div><button className="button button-primary" onClick={() => void addOffer(detail)}>Добавить потребность</button></Modal>}
+    {compareOpen && <Modal title="Сравнение допустимых предложений" close={() => setCompareOpen(false)}><p className="muted">Показаны варианты, возвращённые API. Лимит — три предложения.</p>{compareLoading ? <p>Загружаем варианты…</p> : compare.length ? <div className="compare-list">{compare.slice(0, 3).map((c) => <article className="compare-option" key={c.offer.offer_id}><b>{c.offer.name}</b><small>{c.offer.offer_id} · {c.offer.supplier_id} · {c.packs} уп. · остаток {c.offer.stock_packs}</small><p>Товары {rub(c.goods_total_rub)} · доставка {rub(c.delivery_total_rub)} · итого {rub(c.total_rub)}</p><small>{c.explanation}</small></article>)}</div> : <div className="empty-state"><h3>Нет сравнимых предложений</h3><p>Для этого запроса API не вернул допустимые варианты.</p></div>}</Modal>}
+    {profileTab && <Modal title={profileTab === 'settings' ? 'Настройки интеграции' : profileTab === 'profile' ? 'Гостевой профиль' : profileTab === 'login' ? 'Вход · демо' : 'Регистрация · демо'} close={() => { setProfileTab(null); setAuthNote(''); }}><div className="profile-tabs">{(['profile', 'settings', 'login', 'register'] as const).map((t) => <button className={profileTab === t ? 'active' : ''} key={t} onClick={() => setProfileTab(t)} type="button">{{ profile: 'Профиль', settings: 'API', login: 'Вход', register: 'Регистрация' }[t]}</button>)}</div>{profileTab === 'settings' ? <div className="settings-form"><p>Выберите источник данных. API URL и режим можно задать переменными окружения; секреты не сохраняются в браузере.</p><label>Режим<select value={config.mode} onChange={(e) => changeMode(e.target.value as 'mock' | 'http')}><option value="mock">Демо без backend</option><option value="http">Backend API</option></select></label><label>Base URL<input value={config.baseUrl} onChange={(e) => setConfig((c) => ({ ...c, baseUrl: e.target.value }))} placeholder="http://127.0.0.1:8787/api/v1"/></label><button className="button button-secondary" onClick={() => { setConfig({ ...initialApiConfig }); setHealth('подключаемся…'); }}>Сбросить к настройкам окружения</button><p className="muted">Текущий статус: {health}. Провайдер и ключи остаются на сервере.</p></div> : profileTab === 'profile' ? <div><p>Гостевой доступ активен. Регистрация не требуется.</p><p className="muted">Локальная история и выбранный режим API хранятся в этом браузере.</p><div className="dialog-foot"><button className="button button-secondary" onClick={() => setProfileTab('login')}>Вход (демо)</button><button className="button button-secondary" onClick={() => setProfileTab('register')}>Создать аккаунт (демо)</button></div></div> : <form onSubmit={(e) => { e.preventDefault(); setAuthNote('Демо-режим: серверной авторизации пока нет. Пароль не сохранялся. Гостевой доступ остаётся активным.'); (e.currentTarget.querySelector('input[type=password]') as HTMLInputElement).value = ''; }}><p className="notice">Форма демонстрационная: реальная авторизация ожидает backend. Пароли не записываются в localStorage.</p><label>Email<input type="email" required placeholder="name@example.com"/></label><label>Пароль<input type="password" required minLength={8} autoComplete="off"/></label><button className="button button-primary" type="submit">Продолжить в демо</button>{authNote && <p className="muted">{authNote}</p>}</form>}</Modal>}
+  </div>;
+}
+
+function Bar({ name, value, max }: { name: string; value: number; max: number }) { return <div className="bar-row"><div><span>{name}</span><b>{rub(value)}</b></div><div className="bar-track"><span style={{ width: `${max ? Math.max(3, value / max * 100) : 0}%` }}/></div></div>; }
+function Modal({ title, children, close }: { title: string; children: React.ReactNode; close: () => void }) { return <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" className="compare-dialog"><div className="dialog-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Закрыть">×</button></div><div className="modal-body">{children}</div></section></div>; }
+
+export default App;
