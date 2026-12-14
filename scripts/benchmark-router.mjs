@@ -51,7 +51,7 @@ for (const provider of providers) {
         const specs = await provider.call(group.map((c) => ({ text: c.text })));
         calls++;
         latencies.push(performance.now() - start);
-        group.forEach((_item, index) => results[offset + index].outputs.push(specs[index] ? project(specs[index]) : { error: 'validation_rejected' }));
+        group.forEach((_item, index) => results[offset + index].outputs.push(specs[index] && !specs[index].validationError ? project(specs[index]) : { error: specs[index]?.validationError??'validation_rejected' }));
       } catch (error) {
         const local = error?.code === 'local_quota';
         if (local) quotaSkipped++; else calls++;

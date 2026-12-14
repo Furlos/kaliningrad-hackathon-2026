@@ -213,3 +213,52 @@ test('negative compound object phrase cannot turn turkey into chicken or require
  assert.equal(quote.offer_id,'P065');
  assert.equal(quote.total_rub,1960);
 });
+
+
+test('conditional replacement verbs and prohibitions are interpreted consistently',async()=>{
+ const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+ const {quoteOne}=await import('../src/service.mjs');
+ const rules=new RulesProvider();
+ const positive=[
+  '33 кг охлажденного филе грудки курицы; если охлажденного не хватает, допускается замороженное филе грудки. Бедро исключить.',
+  '33 кг охлажденной куриной грудки; замороженная допустима при нехватке охлажденной.',
+  '33 кг охлажденной куриной грудки; при недостатке разрешается замороженная.',
+  '33 кг охлажденной куриной грудки; замороженное допускается только при нехватке.'
+ ];
+ for(const [i,text] of positive.entries()){
+  const spec=await rules.extract({text});assert.equal(spec.attributes.state,'chilled',text);assert.deepEqual(spec.allowedSubstitutions.state,['frozen'],text);
+  const a=await quoteOne({request_id:'permission-'+i,text},catalog,rules);assert.equal(a.status,'analog',text);assert.equal(a.offer_id,'P063',text);assert.equal(a.total_rub,10500,text);
+ }
+ for(const [i,text] of [
+  '33 кг охлажденной куриной грудки; замороженная не допускается.',
+  '33 кг охлажденной куриной грудки; не допускается замороженная.',
+  '33 кг охлажденной куриной грудки; замороженная запрещена.',
+  '33 кг охлажденной куриной грудки; замороженная не разрешается.'
+ ].entries()){
+  const a=await quoteOne({request_id:'prohibition-'+i,text},catalog,rules);
+  assert.equal(a.status,'no_match',text);
+ }
+ const tomatoes=await quoteOne({request_id:'tomatoes',text:'38 кг свежих сливовидных томатов; если не хватает, допускаются свежие круглые.'},catalog,rules);
+ assert.equal(tomatoes.status,'analog');assert.equal(tomatoes.offer_id,'P053');assert.equal(tomatoes.total_rub,5520);
+});
+test('full Cloudflare evidence accepts explicit conditional replacement and reports invalid extraction safely',async t=>{
+ const old=globalThis.fetch;
+ const text='33 кг охлажденного филе грудки курицы; если охлажденного не хватает, допускается замороженное филе грудки. Бедро исключить.';
+ let malformed=false;
+ globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:full('Курица',malformed?99:33,'kg','грудки курицы','33 кг',[
+  {key:'cut',value:'breast',mode:'require',evidence:'грудки'},
+  {key:'state',value:'chilled',mode:'require',evidence:'охлажденного'},
+  {key:'state',value:'frozen',mode:'allow',evidence:'допускается замороженное'},
+  {key:'cut',value:'thigh',mode:'exclude',evidence:'Бедро исключить'}
+ ])}}),{status:200});
+ t.after(()=>globalThis.fetch=old);
+ const env={AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'};
+ const router=createRoutedProvider(env);
+ const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+ const {quoteOne}=await import('../src/service.mjs');
+ const a=await quoteOne({request_id:'a',text},catalog,router);assert.match(a.provider,/^llm:cloudflare:/);assert.equal(a.status,'analog');assert.equal(a.total_rub,10500);
+ malformed=true;const badRouter=createRoutedProvider(env);
+ const b=await quoteOne({request_id:'b',text},catalog,badRouter);assert.equal(b.provider,'rules-fallback');assert.equal(b.status,'analog');
+ assert.deepEqual(badRouter.status().routes[0].last_rejections,{quantity_or_unit:1});
+ assert.ok(!JSON.stringify(badRouter.status()).includes('test-only'));
+});

@@ -23,7 +23,7 @@ export class RoutedProvider extends AIProvider {
 
   status() {
     return { mode: 'router', configured: this.routes.length,
-      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model, last_result: r.lastResult ?? 'not_called' })) };
+      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
   }
 
   reserve(route) {
@@ -68,9 +68,14 @@ export class RoutedProvider extends AIProvider {
         const responses = await route.provider.extractBatch(pending.map(({ text }) => ({ text })));
         if (!Array.isArray(responses) || responses.length !== pending.length) throw new Error('Invalid provider batch');
         const next = [];
+        route.lastRejections={};
         pending.forEach((entry, index) => {
           const spec = responses[index];
-          if (!spec || (entry.baseline.category && entry.baseline.category !== spec.category)) { next.push(entry); return; }
+          if (!spec || spec.validationError || (entry.baseline.category && entry.baseline.category !== spec.category)) {
+            const code=['schema','evidence','quantity_or_unit','category','polarity_or_permission','attributes','packaging'].includes(spec?.validationError)?spec.validationError:spec?'category':'schema';
+            route.lastRejections[code]=(route.lastRejections[code]??0)+1;
+            next.push(entry);return;
+          }
           const source = externalSource(route.name, safeModel(spec.modelUsed, route.provider.model));
           // Unknown product categories are suggestions, never silently accepted substitutions.
           // Require a new explicit user category before making any procurement decision.
@@ -84,6 +89,7 @@ export class RoutedProvider extends AIProvider {
         if (next.length === pending.length) route.cooldownUntil = this.now() + 10_000;
         pending = next;
       } catch (error) {
+        route.lastRejections={};
         const status = error?.status;
         route.lastResult = Number.isInteger(status) ? 'http_' + status + (Number.isInteger(error.providerCode) ? '_cf_' + error.providerCode : '') : error?.name === 'TimeoutError' ? 'timeout' : 'invalid_response_or_network';
         console.warn('[AI router] ' + route.name + ': ' + route.lastResult);

@@ -40,9 +40,9 @@ export function validateSemanticResponse(raw,request,source){
  const attributes={},negativeAttributes={},allowedSubstitutions={};
  const obs=requestPolarity(text,raw.category).observations;
  for(const fact of raw.facts){
-  if(!fact||!keys.includes(fact.key)||typeof fact.value!=='string'||!['require','exclude','allow'].includes(fact.mode))throw Error('Invalid fact');
+  if(!fact||!keys.includes(fact.key)||!(typeof fact.value==='string'||(fact.key==='fatPercent'&&typeof fact.value==='number')||(['lactoseFree','parboiled','skinless'].includes(fact.key)&&typeof fact.value==='boolean'))||!['require','exclude','allow'].includes(fact.mode))throw Error('Invalid fact');
   evidence(text,fact.evidence);
-  const value=convert(fact.key,fact.value);
+  const value=convert(fact.key,String(fact.value));
   const quoteObs=requestPolarity(fact.evidence,raw.category).observations;
   // Evidence must actually name the property; the quoted span is not sufficient
   // if it describes another value. Novel paraphrases may be accepted only as
@@ -80,7 +80,7 @@ export function validateSemanticResponse(raw,request,source){
  spec.allowedSubstitutions=grounded.allowedSubstitutions;
  spec.unresolvedConstraints=[...new Set([...spec.unresolvedConstraints,...grounded.unresolvedConstraints])];
  for(const [key,value] of Object.entries(spec.attributes))if((spec.negativeAttributes[key]??[]).includes(value))spec.unresolvedConstraints.push('contradictory_'+key);
- if(!Number.isFinite(raw.packQuantity)||raw.packQuantity<0||!unitEnum.includes(raw.packUnit))throw Error('Invalid packaging');
+ if(!Number.isFinite(raw.packQuantity)||raw.packQuantity<0||(raw.packQuantity>0&&!unitEnum.includes(raw.packUnit)))throw Error('Invalid packaging');
  if(raw.packQuantity>0){
   evidence(text,raw.packEvidence);
   const pack=normalizeUnitAmount(raw.packQuantity,raw.packUnit);

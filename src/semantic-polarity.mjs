@@ -15,10 +15,10 @@ const domains={
  'Масло растительное':{source:{olive:'оливков\\p{L}*',sunflower:'подсолнеч\\p{L}*'},refinement:{unrefined:'нераф\\p{L}*|не\\s+рафинирован\\p{L}*',refined:'рафинирован\\p{L}*'}},
  'Рис':{grain:{round:'круглозер\\p{L}*|кругло\\s+зер\\p{L}*',long:'длиннозер\\p{L}*|длинно\\s+зер\\p{L}*'},parboiled:{true:'пропар\\p{L}*'}}
 };
-const prefixNeg=/(?:^|\s)(?:не|ни|без|нельзя|исключить|исключая|никак(?:ой|ого|их)?|никакой замены на|не заменять|не предлагать|не брать|не подменять)\s+(?:\p{L}+\s+){0,2}$/u;
-const suffixNeg=/^\s*(?:(?:и|или|даже|дешевле|нам|вообще)\s+){0,3}(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен|хот)|исключ|подменять нельзя|заменять нельзя)/u;
-const prefixAllow=/(?:^|\s)(?:можно|допускаю|разрешаю|допустим[аоы]?|разрешен[аоы]?)\s+(?:\p{L}+\s+){0,3}$/u;
-const suffixAllow=/^\s*(?:\p{L}+\s+){0,4}(?:можно|допустим[аоы]?|разрешен[аоы]?)(?:\s|$)/u;
+const prefixNeg=/(?:^|\s)(?:не|ни|без|нельзя|недопустимо|запрещено|исключить|исключая|никак(?:ой|ого|их)?|никакой замены на|не заменять|не предлагать|не брать|не подменять)\s+(?:\p{L}+\s+){0,2}$/u;
+const suffixNeg=/^\s*(?:(?:и|или|даже|дешевле|нам|вообще)\s+){0,3}(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен|хот|допуска|разреш)|исключ|недопустим|запрещ|подменять нельзя|заменять нельзя)/u;
+const prefixAllow=/(?:^|\s)(?:можно|допускаю|допускается|допускаются|разрешаю|разрешается|разрешаются|допустим[аоы]?|разрешен[аоы]?)\s+(?:\p{L}+\s+){0,3}$/u;
+const suffixAllow=/^\s*(?:\p{L}+\s+){0,4}(?:можно|допускается|допускаются|разрешается|разрешаются|допустим[аоы]?|разрешен[аоы]?)(?:\s|$)/u;
 const canonicalValue=(key,v)=>key==='fatPercent'?Number(v):['lactoseFree','parboiled','skinless'].includes(key)?v==='true':v;
 function clauses(input){return input.normalize('NFKC').toLowerCase().replaceAll('ё','е').split(/(?<!\d)[,.;:!?]|[,.;:!?](?!\d)/u).map(x=>normalizeNumberWords(normalizeText(x))).filter(Boolean)}
 function observations(input,category){
@@ -47,7 +47,10 @@ function observations(input,category){
    const next=distinct.find((p,j)=>j>i&&p.key===h.key);
    const localAfter=next?clause.slice(h.end,next.start):after;
    const coordinatedNeg=!/\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт|килограмм|литр|штук)/u.test(clause)&&/(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен)\p{L}*|исключ\p{L}*)\s*$/u.test(clause);
-   const neg=prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
+   // An explicit prohibition outranks an allowance, even when both use
+   // the same verb. E.g. "не допускается замороженное".
+   const deniedPermission=/(?:^|\s)не\s+(?:допуска\p{L}*|разреша\p{L}*|допустим\p{L}*)\s+(?:\p{L}+\s+){0,3}$/u.test(immediateBefore);
+   const neg=deniedPermission||prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
    const allowed=!neg&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
   }

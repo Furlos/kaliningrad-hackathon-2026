@@ -27,6 +27,17 @@ async function boundedJson(response, maxBytes = 262_144) {
   return JSON.parse(new TextDecoder().decode(merged));
 }
 
+// Bounded diagnostics: never emit request text, model output or secrets.
+function validationReason(error) {
+ const m=String(error?.message??'');
+ if(/evidence|quoted/i.test(m))return 'evidence';
+ if(/quantity|unit|decimal|precision/i.test(m))return 'quantity_or_unit';
+ if(/category/i.test(m))return 'category';
+ if(/polarity|exclusion|substitution|replacement/i.test(m))return 'polarity_or_permission';
+ if(/packag/i.test(m))return 'packaging';
+ if(/attribute|fact|conflict/i.test(m))return 'attributes';
+ return 'schema';
+}
 export class OpenAICompatibleProvider extends AIProvider {
   constructor({ baseUrl = process.env.OPENAI_BASE_URL, apiKey = process.env.OPENAI_API_KEY, model = process.env.OPENAI_MODEL, timeoutMs = 20_000, reasoningEffort = process.env.OPENAI_REASONING_EFFORT, responseFormat = 'json_schema' } = {}) {
     super();
@@ -93,14 +104,14 @@ export class OpenAICompatibleProvider extends AIProvider {
 
   async extractBatch(requests) {
     if (!Array.isArray(requests) || requests.length < 1 || requests.length > 8) throw new Error('Extraction batch must contain 1–8 requests');
-    if (requests.length === 1) return [await this.extract(requests[0])];
-    const schema = { type: 'object', additionalProperties: false, required: ['items'],
-      properties: { items: { type: 'array', minItems: requests.length, maxItems: requests.length, items: EXTRACTION_SCHEMA } } };
-    const { raw, model } = await this.requestExtraction(JSON.stringify(requests.map((r) => r.text)), schema, requests.length);
-    if (!raw || Object.keys(raw).length !== 1 || !Array.isArray(raw.items) || raw.items.length !== requests.length) throw new Error('Provider returned an invalid extraction batch');
-    return raw.items.map((item, index) => {
-      try { return { ...this.validateResponse(item, requests[index]), modelUsed: model }; }
-      catch { return null; }
+    const single=requests.length===1;
+    const schema = single?EXTRACTION_SCHEMA:{type:'object',additionalProperties:false,required:['items'],
+      properties:{items:{type:'array',minItems:requests.length,maxItems:requests.length,items:EXTRACTION_SCHEMA}}};
+    const {raw,model}=await this.requestExtraction(single?requests[0].text:JSON.stringify(requests.map(r=>r.text)),schema,requests.length);
+    if(!single&&(!raw||Object.keys(raw).length!==1||!Array.isArray(raw.items)||raw.items.length!==requests.length))throw new Error('Provider returned an invalid extraction batch');
+    return (single?[raw]:raw.items).map((item,index)=>{
+      try{return {...this.validateResponse(item,requests[index]),modelUsed:model};}
+      catch(error){return {validationError:validationReason(error)};}
     });
   }
 
@@ -139,8 +150,8 @@ export class OpenAICompatibleProvider extends AIProvider {
 }
 
 // Workers AI native REST API returns result.response, which can be a JSON
-// object or a JSON-encoded string. Use a small extraction schema and leave
-// all attribute/negation/substitution evidence to the deterministic parser.
+// object or a JSON-encoded string. Extract evidence-grounded semantics; the
+// deterministic core remains responsible for authorization and calculations.
 export class CloudflareProvider extends OpenAICompatibleProvider {
   constructor({ accountId, ...options }) {
     super({ ...options, baseUrl: 'https://api.cloudflare.com/client/v4/accounts/' + accountId + '/ai/v1', responseFormat: 'json_object', reasoningEffort: null });
@@ -155,7 +166,7 @@ export class CloudflareProvider extends OpenAICompatibleProvider {
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
       signal: AbortSignal.timeout(this.timeoutMs),
       body: JSON.stringify({
-        messages: [{ role: 'system', content: SEMANTIC_PROMPT + (count > 1 ? ' Input is an ordered JSON array; return exactly one item per input, same order.' : '') + ' Schema: ' + JSON.stringify(schema) },
+        messages: [{ role: 'system', content: SEMANTIC_PROMPT + (count > 1 ? ' Input is an ordered JSON array; return exactly one item per input, same order.' : '') + ' Fields: category, categoryEvidence, quantity, unit, quantityEvidence, facts[{key,value,mode,evidence}], packQuantity, packUnit, packEvidence, unresolvedConstraints.' },
           { role: 'user', content: text }],
         response_format: { type: 'json_schema', json_schema: schema },
         temperature: 0, max_tokens: Math.min(4096, 480 * count + 256),
