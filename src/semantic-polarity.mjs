@@ -16,7 +16,7 @@ const domains={
  'Рис':{grain:{round:'круглозер\\p{L}*|кругло\\s+зер\\p{L}*',long:'длиннозер\\p{L}*|длинно\\s+зер\\p{L}*'},parboiled:{true:'пропар\\p{L}*'}}
 };
 const prefixNeg=/(?:^|\s)(?:не|ни|без|нельзя|исключить|исключая|никак(?:ой|ого|их)?|никакой замены на|не заменять|не предлагать|не брать|не подменять)\s+(?:\p{L}+\s+){0,2}$/u;
-const suffixNeg=/^\s*(?:(?:и|или|даже|дешевле|нам|вообще)\s+){0,3}(?:не\s+(?:подход|год|нуж|бер|брат|рассматр|предлаг|замен|хот)|исключ|подменять нельзя|заменять нельзя)/u;
+const suffixNeg=/^\s*(?:(?:и|или|даже|дешевле|нам|вообще)\s+){0,3}(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен|хот)|исключ|подменять нельзя|заменять нельзя)/u;
 const prefixAllow=/(?:^|\s)(?:можно|допускаю|разрешаю|допустим[аоы]?|разрешен[аоы]?)\s+(?:\p{L}+\s+){0,3}$/u;
 const suffixAllow=/^\s*(?:\p{L}+\s+){0,4}(?:можно|допустим[аоы]?|разрешен[аоы]?)(?:\s|$)/u;
 const canonicalValue=(key,v)=>key==='fatPercent'?Number(v):['lactoseFree','parboiled','skinless'].includes(key)?v==='true':v;
@@ -46,7 +46,8 @@ function observations(input,category){
    const immediateBefore=before.slice(Math.max(0,before.length-70));
    const next=distinct.find((p,j)=>j>i&&p.key===h.key);
    const localAfter=next?clause.slice(h.end,next.start):after;
-   const neg=prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter);
+   const coordinatedNeg=/(?:^|\s)(?:и|или|ни)\s/u.test(clause)&&!/\d+(?:\.\d+)?\s*(?:кг|г|л|мл|шт|килограмм|литр|штук)/u.test(clause)&&/(?:не\s+(?:подход|подойд|год|нуж|бер|рассматр|предлаг|замен)\p{L}*|исключ\p{L}*)\s*$/u.test(clause);
+   const neg=prefixNeg.test(immediateBefore)||suffixNeg.test(localAfter)||coordinatedNeg;
    const allowed=!neg&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
   }

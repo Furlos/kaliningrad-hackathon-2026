@@ -12,7 +12,7 @@ export function detectCategory(input) {
   const text = normalizeText(input);
   if (/сливочн[\p{L}]* масл[\p{L}]*|масл[\p{L}]* сливочн[\p{L}]*|спред|сливочн[\p{L}]*\s+\d/u.test(text)) return 'Масло сливочное';
   if (/томат|помидор|черри/u.test(text)) return 'Томаты';
-  if (/сливк/u.test(text)) return 'Сливки';
+  if (/слив(?:к|ок)/u.test(text)) return 'Сливки';
   if (/моцарелл|сулугуни|сырн[\p{L}]* продукт|сыр/u.test(text)) return 'Сыр';
   if (/масло|подсолнечн|оливков|рафинированн|нерафинированн/u.test(text)) {
     if (/молок|сливочн/u.test(text)) return null;
