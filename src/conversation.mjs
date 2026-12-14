@@ -21,7 +21,7 @@ export function splitNaturalLanguageNeeds(message) {
   if (typeof message !== 'string' || !message.trim()) throw new Error('message must be a non-empty string');
   if (message.length > 2000) throw new Error('message exceeds 2000 characters');
   const normalizedMessage = message.replace(/(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s+(?=(?:курин(?:ое|ые|ых)?\s+)?яиц)/giu, '$1 шт ');
-  return splitCompound(normalizedMessage.replace(/(?:^|\n)\s*(?:[-*•]|\d+[.)])\s*/gu,' ').trim()).filter(Boolean);
+  return splitCompound(normalizedMessage.replace(/(^|\n)[ \t]*(?:[-*•]|\d+[.)])[ \t]*/gu,'$1').trim()).filter(Boolean);
 }
 
 function validateContext(context) {
