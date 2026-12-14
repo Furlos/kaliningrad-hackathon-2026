@@ -56,6 +56,17 @@ test('quantity edit keeps item identity and characteristics; clarification adds 
   assert.equal(clarified.status, 'updated');
 });
 
+test('quantity edit in a multi-item turn updates the item named next to the quantity', async () => {
+  const initial = await conversationTurn({ message: '12 л молока 3,2% пастеризованного и 45 яиц С1' }, catalog, rules);
+  const milk = initial.context.items.find((item) => extractRequestSemantics(item.text).category === 'Молоко');
+  const eggs = initial.context.items.find((item) => extractRequestSemantics(item.text).category === 'Яйца');
+  const changed = await conversationTurn({ message: 'измени количество яиц до 90 штук, молоко оставь как было', context: initial.context }, catalog, rules);
+  assert.equal(changed.context.items.find((item) => item.request_id === milk.request_id).quantity, undefined);
+  assert.equal(changed.context.items.find((item) => item.request_id === eggs.request_id).quantity, 90);
+  assert.equal(changed.basket.lines.find((line) => line.offer_id === 'P043').surplus, 0);
+  assert.equal(changed.context.items.find((item) => item.request_id === milk.request_id).text, milk.text);
+});
+
 test('several common list separators preserve every requested item', () => {
   const cases = [
     '2 л молока и 1 кг риса',

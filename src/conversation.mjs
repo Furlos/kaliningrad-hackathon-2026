@@ -63,7 +63,11 @@ export async function conversationTurn(input, catalog, provider) {
   const isQuantityEdit = changedQuantity && /колич|измен|замени|вместо|увелич|уменьш|сделай|поставь|давай\s+\d/u.test(lower);
 
   if (isQuantityEdit && context.items.length) {
-    const target = matchingContextItem(context.items, message);
+    // In a multi-item edit, identify the item named before the edited quantity
+    // (e.g. "измени количество яиц до 90 штук, молоко оставь как было").
+    const quantityPosition = lower.indexOf(String(changedQuantity.rawAmount).replaceAll(',', '.'));
+    const targetHint = quantityPosition >= 0 ? message.slice(0, quantityPosition) : message;
+    const target = matchingContextItem(context.items, targetHint) ?? matchingContextItem(context.items, message);
     if (!target) return clarificationResponse(context, message, 'Какую позицию изменить? Уточните товар из текущей корзины.');
     target.quantity = fromMicros(changedQuantity.quantityMicros);
     target.unit = changedQuantity.unit;

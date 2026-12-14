@@ -15,6 +15,15 @@ export const DEFAULT_TARIFFS = Object.freeze({
 });
 
 const ceilDiv = (a, b) => (a + b - 1n) / b;
+export const SEARCH_NODE_LIMIT = 1_000_000;
+
+export class OptimizationLimitError extends Error {
+  constructor(limit) {
+    super(`Basket optimizer exceeded its ${limit} search-node limit; reduce the basket or narrow eligible offers.`);
+    this.name = 'OptimizationLimitError';
+    this.code = 'OPTIMIZATION_LIMIT';
+  }
+}
 
 function validate(needs, offers, tariffs) {
   if (!Array.isArray(needs) || !Array.isArray(offers)) throw new TypeError('needs and offers must be arrays');
@@ -47,7 +56,8 @@ function validate(needs, offers, tariffs) {
  * Each need: {need_id, quantity, unit, allowed_offer_ids}. Each offer follows catalog.json.
  * Returns {status:'optimal'|'no_feasible_basket', ...}. It never returns a partial basket.
  */
-export function optimizeBasket({ needs, offers, tariffs = DEFAULT_TARIFFS }) {
+export function optimizeBasket({ needs, offers, tariffs = DEFAULT_TARIFFS, searchNodeLimit = SEARCH_NODE_LIMIT }) {
+  if (!Number.isSafeInteger(searchNodeLimit) || searchNodeLimit < 1) throw new TypeError('searchNodeLimit must be a positive safe integer');
   const { offerById, needQuantityMicros, offerPackMicros } = validate(needs, offers, tariffs);
   if (needs.length === 0) return { status: 'optimal', lines: [], suppliers: [], merchandise_rub: 0, delivery_rub: 0, total_rub: 0 };
 
@@ -73,11 +83,30 @@ export function optimizeBasket({ needs, offers, tariffs = DEFAULT_TARIFFS }) {
   const suffixMin = Array(order.length + 1).fill(0);
   for (let k=order.length-1;k>=0;k--) suffixMin[k]=suffixMin[k+1]+options[order[k]][0].merchandise;
   let best = null;
+  let bestSignature = null;
+  let visitedNodes = 0;
   const chosen = Array(needs.length);
   const supplierGoods = new Map(), offerPacks = new Map(), usedSuppliers = new Set();
 
+  function optimisticSignature() {
+    return needs.map((need, index) => {
+      const candidates = chosen[index] ? [chosen[index]] : options[index];
+      let candidate = candidates[0];
+      for (let i = 1; i < candidates.length; i++) {
+        const next = candidates[i];
+        if (`${next.offer.offer_id}:${next.packs}` < `${candidate.offer.offer_id}:${candidate.packs}`) candidate = next;
+      }
+      return `${need.need_id}:${candidate.offer.offer_id}:${candidate.packs}`;
+    }).join('|');
+  }
+
   function visit(depth, merchandiseSoFar) {
-    if (best && merchandiseSoFar + suffixMin[depth] > best.total_rub) return;
+    visitedNodes++;
+    if (visitedNodes > searchNodeLimit) throw new OptimizationLimitError(searchNodeLimit);
+    const lowerBound = merchandiseSoFar + suffixMin[depth];
+    if (best && lowerBound > best.total_rub) return;
+    // Ignore stock/MOQ constraints for a safe lexical lower bound on this branch.
+    if (best && lowerBound === best.total_rub && optimisticSignature() >= bestSignature) return;
     if (depth === order.length) {
       let delivery = 0;
       for (const sid of usedSuppliers) {
@@ -97,7 +126,11 @@ export function optimizeBasket({ needs, offers, tariffs = DEFAULT_TARIFFS }) {
         merchandise_rub:supplierGoods.get(sid), delivery_rub:(tariffs[sid]??{delivery_rub:0}).delivery_rub,
         total_rub:supplierGoods.get(sid)+(tariffs[sid]??{delivery_rub:0}).delivery_rub}));
       const candidate={status:'optimal',lines,suppliers,merchandise_rub:merchandiseSoFar,delivery_rub:delivery,total_rub:total};
-      if (!best || total < best.total_rub || (total === best.total_rub && signature(lines) < signature(best.lines))) best=candidate;
+      const candidateSignature = signature(lines);
+      if (!best || total < best.total_rub || (total === best.total_rub && candidateSignature < bestSignature)) {
+        best = candidate;
+        bestSignature = candidateSignature;
+      }
       return;
     }
     const i=order[depth];

@@ -157,6 +157,23 @@ test('OpenAI-compatible provider enforces upstream timeout', async (t) => {
   await assert.rejects(() => provider.extract({ text: '1 л молоко коровье' }), /mock upstream aborted/);
 });
 
+test('OpenAI-compatible provider can recover supported categories missed by rules', async (t) => {
+  const originalFetch = globalThis.fetch;
+  let extracted = { category: 'Яйца', quantity: 30, unit: 'шт', attributes: {}, negativeAttributes: {}, allowedSubstitutions: {}, unresolvedConstraints: [] };
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(extracted) } }] }), { status: 200 });
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const provider = new OpenAICompatibleProvider({ baseUrl: 'https://api.example.test/v1', model: 'test-model' });
+  const spec = await provider.extract({ text: 'Нужно 30 штук яичек' });
+  assert.equal(spec.category, 'Яйца');
+  assert.deepEqual(spec.attributes, { species: 'chicken' });
+  assert.equal(spec.quantityMicros, 30_000_000n);
+  extracted = { category: 'Томаты', quantity: 2, unit: 'кг', attributes: {}, negativeAttributes: {}, allowedSubstitutions: {}, unresolvedConstraints: [] };
+  const tomatoes = await provider.extract({ text: 'Закажи черри 2 кг, можно круглые' });
+  assert.equal(tomatoes.category, 'Томаты');
+  assert.deepEqual(tomatoes.attributes, { productForm: 'fresh', shape: 'cherry' });
+  assert.deepEqual(tomatoes.allowedSubstitutions, { shape: ['round'] });
+});
+
 test('auto provider uses an actual rules parse when external configuration is absent', async () => {
   const saved = Object.fromEntries(['OPENAI_BASE_URL','OPENAI_API_KEY','OPENAI_MODEL'].map((key) => [key, process.env[key]]));
   for (const key of Object.keys(saved)) delete process.env[key];
@@ -168,4 +185,22 @@ test('auto provider uses an actual rules parse when external configuration is ab
   } finally {
     for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
+});
+
+test('auto provider uses RulesProvider after a configured upstream outage', async (t) => {
+  const keys = ['OPENAI_BASE_URL','OPENAI_API_KEY','OPENAI_MODEL'];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  process.env.OPENAI_BASE_URL = 'https://api.example.test/v1';
+  process.env.OPENAI_API_KEY = 'test-secret';
+  process.env.OPENAI_MODEL = 'test-model';
+  globalThis.fetch = async () => { throw new Error('simulated upstream outage'); };
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
+  const spec = await new AutoProvider().extract({ text: '1 л молоко пастеризованное 3,2%' });
+  assert.equal(spec.source, 'rules-fallback');
+  assert.equal(spec.quantityMicros, 1_000_000n);
+  assert.match(spec.providerError, /simulated upstream outage/);
 });

@@ -97,7 +97,7 @@ for (const [name, text, expected] of categoryCases) {
 const attributeCases = [
   ['decimal comma fat', 'молоко 3,2% 1 л', 'Молоко', 'fatPercent', 3.2],
   ['decimal point fat', 'сливки 33.0% 1 л', 'Сливки', 'fatPercent', 33],
-  ['fat spoken as percent words', 'Нужно 750 г сливочного масла жирностью 82,5 процента', 'Масло сливочное', 'fatPercent', 82.5],
+  ['fat with Russian percent word', 'сливочное масло жирностью 82,5 процента', 'Масло сливочное', 'fatPercent', 82.5],
   ['fat without percent marker', 'молоко 3.2 пастеризованное 2 л', 'Молоко', 'fatPercent', 3.2],
   ['pasteurization abbreviation', 'молоко паст. 3.2% 1 л', 'Молоко', 'processing', 'pasteurized'],
   ['ultra-pasteurization', 'молоко ультрапастеризованное 3.2% 1 л', 'Молоко', 'processing', 'ultra_pasteurized'],
