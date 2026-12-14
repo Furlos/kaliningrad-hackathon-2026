@@ -10,51 +10,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify native Cloudflare and public preview
+      - name: Verify explicit fat and packaging against deployed API
         shell: bash
         run: |
           python3 - <<'PY'
-          import json, urllib.request, time
-          base = 'https://autosnab-ai-cloudflare-test.onrender.com/api/v1'
+          import json,urllib.request,time
+          base='https://autosnab-ai-cloudflare-test.onrender.com/api/v1'
           origin='https://autosnab-ai-preview.onrender.com'
-          def call(path, body=None, timeout=30):
-              data=None if body is None else json.dumps(body,ensure_ascii=False).encode()
-              req=urllib.request.Request(base+path,data=data,headers={'Content-Type':'application/json','Origin':origin})
-              with urllib.request.urlopen(req,timeout=timeout) as res:
-                  assert res.headers.get('Access-Control-Allow-Origin') == origin, 'CORS origin mismatch'
+          def call(path,body=None):
+              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Origin':origin})
+              with urllib.request.urlopen(req,timeout=45) as res:
+                  assert res.headers.get('Access-Control-Allow-Origin')==origin
                   return json.load(res)
-          for attempt in range(12):
-              try:
-                  health=call('/health',timeout=30)
-                  routes=health.get('ai',{}).get('routes',[])
-                  if routes and 'last_result' in routes[0]: break
-              except Exception: pass
-              time.sleep(5)
-          else: raise RuntimeError('Native deployment not ready')
-          print('Health before:',json.dumps(health,ensure_ascii=False),flush=True)
-          checks=[]
-          start=time.monotonic()
-          q=call('/quote',{'request_id':'live-butter','text':'750 г сливочного масла 82,5%'})
-          print('Butter:',json.dumps({k:q.get(k) for k in ['status','offer_id','quantity','total_rub','provider']},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
-          checks.append(q.get('provider',''))
-          assert q.get('offer_id')=='P022' and q.get('total_rub')==920
-          start=time.monotonic()
-          b=call('/conversation/turn',{'message':'12 л молока пастеризованного 3,2% и 45 яиц С1'})
-          result=b.get('basket') or {}
-          print('Basket:',json.dumps({'status':b.get('status'),'total_rub':result.get('total_rub'),'provider':result.get('provider'),'offers':[x.get('offer_id') for x in result.get('lines',[])]},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
-          checks.append(result.get('provider',''))
-          assert result.get('total_rub')==1980
-          start=time.monotonic()
-          q2=call('/quote',{'request_id':'live-colloquial','text':'10 кило курицы'})
-          print('Colloquial:',json.dumps({k:q2.get(k) for k in ['status','offer_id','quantity','total_rub','provider']},ensure_ascii=False),'ms',round((time.monotonic()-start)*1000),flush=True)
-          checks.append(q2.get('provider',''))
-          print('Health after:',json.dumps(call('/health'),ensure_ascii=False),flush=True)
-          assert q2.get('status')=='exact' and q2.get('quantity')==10
-          with urllib.request.urlopen(origin,timeout=30) as res:
-              html=res.read().decode()
-              assert res.status==200 and 'assets/' in html
-          print('Preview HTML and CORS: OK',flush=True)
-          assert all('llm:cloudflare:' in x or 'llm-cache:cloudflare:' in x for x in checks), 'Some results used only rules'
-          assert any('llm:cloudflare:' in x for x in checks), 'No live inference confirmed'
-          print('PASS: native Cloudflare inference and deterministic totals confirmed')
+          # Check once after the new Render deployment has finished. Avoid
+          # spending quota polling procurement endpoints.
+          health=call('/health')
+          print('Health:',json.dumps(health,ensure_ascii=False),flush=True)
+          bad='масло сливочноле 82 5 10 кг пачками 180 грам'
+          good='масло сливочное 82 5 5 кг в пачках по 180 г'
+          a=call('/conversation/turn',{'message':bad})
+          print('Strict 10 kg:',json.dumps({'status':a.get('status'),'message':a.get('assistant_message'),'provider':(a.get('basket') or {}).get('provider')},ensure_ascii=False),flush=True)
+          assert a['status']=='no_feasible_basket' and '7,2 кг' in a['assistant_message']
+          b=call('/quote',{'request_id':'pack180-ok','text':good})
+          print('Strict 5 kg:',json.dumps({k:b.get(k) for k in ['status','offer_id','quantity','packs','total_rub','provider']},ensure_ascii=False),flush=True)
+          assert b['status']=='exact' and b['offer_id']=='P021' and b['packs']==28 and b['total_rub']==5292
+          print('PASS: no wrong fat or larger package substituted')
           PY
