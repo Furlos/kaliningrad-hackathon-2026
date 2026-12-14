@@ -31,3 +31,20 @@
 @media(min-width:761px){.functional-shell .assistant-close{display:none}.functional-shell .page-heading p{font-size:13px}.functional-shell .assistant .quick-prompts button{font-size:11px}}
 @media(min-width:761px) and (max-width:1100px){.functional-shell .guest-profile{justify-content:center;padding:6px;border:0;background:transparent}.functional-shell .guest-profile>span:last-child{display:none}}
 @media(max-width:760px){.functional-shell .sidebar:not(.mobile-nav-open) .brand .mobile-only{display:none}.functional-shell .sidebar.mobile-nav-open .brand .mobile-only{display:inline-flex}.functional-shell .new-request span{display:none}.functional-shell .new-request{width:35px;min-width:35px;display:grid;place-items:center}.functional-shell .page-heading p{font-size:12px;line-height:1.4}.functional-shell .metric>span{font-size:10px}.functional-shell .example-chip{font-size:12px}.functional-shell .assistant-header{min-height:49px}.functional-shell .sidebar.mobile-nav-open .guest-profile{display:flex}.functional-shell .sidebar.mobile-nav-open .brand{justify-content:space-between}.functional-shell .studio-wordmark{font-size:21px}}
+
+/* Winter edition: navigation remains accessible throughout the landing. */
+.landing{overflow:clip;overflow-clip-margin:0}
+.landing-nav{position:sticky;top:0;z-index:50;background:rgba(23,55,46,.97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 6px 24px #10281e12}
+.winter-brand{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.winter-globe{display:block;width:70px;height:70px;flex:0 0 70px;border:0;padding:0;cursor:pointer;background:transparent;transition:transform .25s ease;filter:drop-shadow(0 3px 6px #030e1660)}
+.winter-globe:hover{transform:translateY(-2px) scale(1.045)}
+.winter-globe-scene{display:block;position:relative;width:100%;height:100%}
+.winter-globe-scene img,.winter-globe-scene canvas{width:100%!important;height:100%!important;position:absolute;inset:0;display:block;object-fit:contain}
+.winter-globe-scene[data-globe="ready"] img{visibility:hidden}
+.landing-section{scroll-margin-top:100px}
+.hero-stage .supply-scene{will-change:transform}
+.hero-copy{animation:winter-copy-enter .9s cubic-bezier(.15,.75,.25,1) both}
+@keyframes winter-copy-enter{from{opacity:0;transform:translateY(17px)}to{opacity:1;transform:none}}
+@media(max-width:1100px){.winter-brand{gap:7px}.winter-globe{width:57px;height:57px;flex-basis:57px}.landing-nav{gap:15px}.landing-nav nav{gap:15px}}
+@media(max-width:760px){.landing-nav{padding:0 12px;gap:6px}.winter-brand{gap:3px;min-width:0}.winter-globe{width:39px;height:46px;flex-basis:39px}.landing-nav .landing-logo{font-size:19px;gap:3px}.landing-nav .landing-logo .landing-mark{width:24px;height:24px}.landing-auth{gap:7px}.landing-nav .pill{padding:8px 9px;gap:4px}.landing-nav .landing-logo small{font-size:6px}.landing-section{scroll-margin-top:78px}}
+@media(max-width:370px){.landing-nav .landing-logo .landing-mark{display:none}.winter-globe{width:35px;flex-basis:35px}.landing-nav .landing-logo{font-size:18px}}
