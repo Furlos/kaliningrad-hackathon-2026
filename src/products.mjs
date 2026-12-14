@@ -24,7 +24,7 @@ export function detectCategory(input) {
 }
 
 function percentage(text, category) {
-  const match = text.match(/(\d+(?:\.\d+)?)\s*%/u);
+  const match = text.match(/(\d+(?:\.\d+)?)\s*(?:%|процент(?:а|ов)?)(?![\p{L}])/u);
   if (match) return Number(match[1]);
   if (category === 'Молоко' || category === 'Сливки') {
     const implicit = text.match(/\b(\d+\.\d+)\s+(?=(?:ультра\s*)?пастериз|молочн|питьев)/u);

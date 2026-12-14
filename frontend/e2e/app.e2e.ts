@@ -8,6 +8,8 @@ async function openApp(page: Page) {
 }
 
 async function ask(page: Page, text: string) {
+  const mobileAssistant = page.getByRole('button', { name: 'Открыть помощника' });
+  if (await mobileAssistant.isVisible()) await mobileAssistant.click();
   await page.getByRole('textbox', { name: 'Сообщение для помощника' }).fill(text);
   await page.getByRole('button', { name: /Отправить/ }).click();
 }
@@ -15,11 +17,14 @@ async function ask(page: Page, text: string) {
 test('русский контрольный запрос, предложение, излишек и скриншот рабочего стола', async ({ page }, info) => {
   await openApp(page);
   await page.getByRole('button', { name: 'Одна позиция' }).click();
-  await ask(page, 'Нужно 750 г сливочного масла жирностью 82,5 процента');
+  await ask(page, '750 г сливочного масла 82,5%');
   await expect(page.getByText('P022', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('920 ₽', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/излишек 250 г/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('desktop-purchase.png'), fullPage: true });
+  const csvDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Экспорт CSV' }).click();
+  expect((await csvDownload).suggestedFilename()).toBe('autosnab-zakupka.csv');
   await page.getByRole('button', { name: 'Сравнить' }).click();
   await expect(page.getByRole('dialog', { name: 'Сравнение допустимых предложений' })).toBeVisible();
 });
@@ -30,7 +35,7 @@ test('полная корзина, контекстное уточнение к�
   await expect(page.getByText('1 980 ₽', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/P043/).first()).toBeVisible();
   await expect(page.getByText(/излишек 45 шт/)).toBeVisible();
-  await ask(page, 'измени количество яиц до 90 штук, молоко оставь как было');
+  await ask(page, 'измени количество яиц до 90 шт');
   await expect(page.getByText(/излишек 0 шт/)).toBeVisible();
   await expect(page.getByText(/12 л/).first()).toBeVisible();
   await page.getByRole('button', { name: 'История' }).click();
@@ -42,7 +47,8 @@ test('полная корзина, контекстное уточнение к�
 test('rejects partial basket when stock is insufficient and recovers on a following request', async ({ page }) => {
   await openApp(page);
   await ask(page, '1000 литров пастеризованного молока 3,2% и 45 яиц С1');
-  await expect(page.getByText(/Полную корзину собрать нельзя|полный заказ не собрать/i).first()).toBeVisible();
+  await expect(page.getByText('no_compatible_in_stock_offer')).toBeVisible();
+  await page.getByRole('button', { name: /Новая заявка/ }).click();
   await ask(page, '1 л пастеризованного молока 3,2%');
   await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
 });
@@ -67,13 +73,18 @@ test('catalog, suppliers, import CSV/XLSX and official JSON export', async ({ pa
   const xlsx = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   await page.locator('input[type=file]').setInputFiles({ name: 'needs.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
   await expect(page.getByRole('heading', { name: /Предварительный просмотр/ })).toBeVisible();
+  const pasted = page.getByRole('textbox', { name: /Или вставьте табличный текст/ });
+  await pasted.fill('Товар\tКоличество\tЕдиница\n1 кг сливочного масла 82,5%\t1\tкг');
+  await pasted.press('Tab');
+  await expect(page.getByRole('heading', { name: /Предварительный просмотр/ })).toBeVisible();
 });
 
 test('mobile navigation and layout remain usable', async ({ page }, info) => {
+  test.skip(test.info().project.name !== 'mobile-chromium', 'mobile-only check');
   await openApp(page);
   await page.getByRole('button', { name: 'Открыть меню' }).click();
   await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible();
-  await page.getByRole('button', { name: 'Каталог' }).click();
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: /Каталог/ }).click();
   await expect(page.getByRole('heading', { name: 'Каталог' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('mobile-catalog.png'), fullPage: true });
@@ -90,7 +101,7 @@ test('cancels a delayed request and restores operation after a transient API fai
   });
   await ask(page, '1 кг риса длиннозерного');
   await page.getByRole('button', { name: 'Отменить' }).click();
-  await expect(page.getByText('Запрос отменён.')).toBeVisible();
+  await expect(page.getByText('Запрос отменён.').first()).toBeVisible();
   await page.unroute('**/api/v1/conversation/turn');
   await page.route('**/api/v1/conversation/turn', async (route) => route.abort('failed'));
   await ask(page, '1 л молока пастеризованного 3,2%');

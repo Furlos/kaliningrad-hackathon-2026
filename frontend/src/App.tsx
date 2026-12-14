@@ -28,6 +28,30 @@ function appendImportedQuantity(text: string, quantity: string, unit: string) {
   const unitName: Record<string, string> = { kg: 'кг', g: 'г', l: 'л', ml: 'мл', pcs: 'шт', 'кг': 'кг', 'г': 'г', 'л': 'л', 'мл': 'мл', 'шт': 'шт' };
   return `${text} ${quantity.replace(',', '.')} ${unitName[unit.toLowerCase()] ?? unit}`;
 }
+function parseCsvRows(content: string): Array<Record<string, string>> {
+  const source = content.replace(/^\uFEFF/u, '');
+  const firstLine = source.split(/\r\n|\n|\r/u, 1)[0] ?? '';
+  const countDelimiter = (delimiter: string) => [...firstLine].filter((char) => char === delimiter).length;
+  const delimiter = [';', ',', '\t'].sort((a, b) => countDelimiter(b) - countDelimiter(a))[0];
+  if (!countDelimiter(delimiter)) return source.split(/\r\n|\n|\r/u).filter((line) => line.trim()).map((line, i) => ({ text: i === 0 && /^(text|товар|текст)$/iu.test(line.trim()) ? '' : line.trim() })).filter((row) => row.text);
+  const records: string[][] = [];
+  let row: string[] = []; let cell = ''; let quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i];
+    if (char === '"') {
+      if (quoted && source[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === delimiter && !quoted) { row.push(cell); cell = ''; }
+    else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && source[i + 1] === '\n') i++;
+      row.push(cell); records.push(row); row = []; cell = '';
+    } else cell += char;
+  }
+  if (cell || row.length) { row.push(cell); records.push(row); }
+  const headers = (records.shift() ?? []).map((value) => value.trim());
+  return records.filter((values) => values.some((value) => value.trim())).map((values) => Object.fromEntries(headers.map((header, i) => [header, values[i] ?? ''])));
+}
+
 function quoteCsv(quote: BasketQuote) {
   const rows = [['need_id', 'offer_id', 'supplier_id', 'packs', 'requested_quantity', 'unit', 'actual_quantity', 'surplus', 'goods_rub'],
     ...quote.lines.map((l) => [l.need.need_id, l.offer.offer_id, l.offer.supplier_id, l.packs, l.requested_quantity ?? l.need.quantity, l.requested_unit ?? l.need.unit, l.fulfilled_quantity, l.surplus_quantity, l.goods_total_rub])];
@@ -201,8 +225,13 @@ function App() {
           const jsonRows = parsed.map((item, i) => ({ request_id: String(item.request_id ?? `import-${i + 1}`), text: String(item.text ?? ''), valid: Boolean(String(item.text ?? '').trim()), issue: item.text ? '' : 'Не заполнен text' }));
           setImportRows(jsonRows); if (!jsonRows.length) setImportError('JSON-массив пуст.'); return;
         }
-        const XLSX = await import('xlsx');
-        const workbook = XLSX.read(reader.result, { type: 'array' }); const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+        let rows: Array<Record<string, unknown>>;
+        if (file.name.toLowerCase().endsWith('.csv')) rows = parseCsvRows(new TextDecoder('utf-8').decode(reader.result as ArrayBuffer));
+        else {
+          const XLSX = await import('xlsx');
+          const workbook = XLSX.read(reader.result, { type: 'array' });
+          rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+        }
         const parsed = rows.map((row, i) => {
           const norm = new Map(Object.entries(row).map(([k, v]) => [k.toLocaleLowerCase('ru').trim(), String(v).trim()]));
           const text = norm.get('text') ?? norm.get('текст') ?? norm.get('товар') ?? norm.get('наименование') ?? '';
