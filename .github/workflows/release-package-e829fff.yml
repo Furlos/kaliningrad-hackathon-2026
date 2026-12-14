@@ -1,0 +1,49 @@
+name: AutoSnab release package e829fff
+on:
+  push:
+    branches: [release-package-e829fff]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_API_MODE: http
+      VITE_API_BASE_URL: https://autosnab-ai-api-test-7b60efd.onrender.com/api/v1
+      VITE_TEST_RESULTS_URL: https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49369912871
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e829fff140752ec600461c584793c3b5e3719425
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Confirm exact reviewed source
+        run: test "$(git rev-parse HEAD)" = "e829fff140752ec600461c584793c3b5e3719425"
+      - name: Build static frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Verify configured public HTTPS API
+        run: |
+          grep -R -F -q "$VITE_API_BASE_URL" frontend/dist/assets
+          test -f frontend/dist/index.html
+      - name: Prepare Space ZIP with index.html at root
+        run: |
+          mkdir -p "$RUNNER_TEMP/autosnab-release"
+          cd frontend/dist
+          zip -q -r "$RUNNER_TEMP/autosnab-release/autosnab-space-e829fff.zip" .
+          cd "$RUNNER_TEMP/autosnab-release"
+          unzip -t autosnab-space-e829fff.zip
+          sha256sum autosnab-space-e829fff.zip > SHA256SUMS
+          printf '%s\n' 'source=e829fff140752ec600461c584793c3b5e3719425' 'api=https://autosnab-ai-api-test-7b60efd.onrender.com/api/v1' 'mode=http' > manifest.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autosnab-space-e829fff
+          path: ${{ runner.temp }}/autosnab-release/
+          if-no-files-found: error
+          retention-days: 7
