@@ -3,7 +3,7 @@ test('landing, tabs, responsive layout and direct workspace navigation',async({p
  await page.goto('/');await expect(page.getByRole('heading',{name:'Закупка. Без рутины.'})).toBeVisible();
  await expect(page.getByRole('link',{name:'Начать закупку'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
- await page.getByRole('tab',{name:/03 \/ Закупка/}).click();await expect(page.getByText('1 980 ₽',{exact:true})).toBeVisible();
+ await page.getByRole('tab',{name:/03 \/ Закупка/}).click();await expect(page.locator('.demo-ui-total strong')).toHaveText('1 980 ₽');
  await page.getByRole('link',{name:'Начать закупку'}).click();await expect(page).toHaveURL(/\/app$/);await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
  await page.goto('/');await page.getByRole('link',{name:'Регистрация',exact:false}).first().click();await expect(page.getByRole('dialog',{name:'Личный кабинет'})).toBeVisible();await expect(page.getByRole('button',{name:'Создать аккаунт'})).toBeVisible();
  await page.goto('/');await page.getByRole('link',{name:'Войти',exact:true}).click();await expect(page.getByRole('dialog',{name:'Личный кабинет'})).toBeVisible();await expect(page.getByRole('button',{name:'Войти',exact:true})).toBeVisible();
