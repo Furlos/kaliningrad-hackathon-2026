@@ -20,22 +20,8 @@ export default defineConfig({
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } } },
     { name: 'mobile-chromium', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
   ],
-  webServer: remoteTarget ? undefined : [
-    {
-      command: 'npm start',
-      cwd: '..',
-      url: 'http://127.0.0.1:8787/api/v1/health',
-      reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
-      env: { HOST: '127.0.0.1', PORT: '8787', AI_PROVIDER: 'rules', CORS_ORIGIN: 'http://127.0.0.1:4173' },
-    },
-    {
-      command: 'npm run preview -- --host 127.0.0.1 --port 4173 --strictPort',
-      cwd: '.',
-      url: 'http://127.0.0.1:4173',
-      reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
-      env: { VITE_API_MODE: 'http', VITE_API_BASE_URL: 'http://127.0.0.1:8787/api/v1' },
-    },
-  ],
+  webServer: remoteTarget ? undefined : {
+    command:'npm start',cwd:'..',url:'http://127.0.0.1:4173/api/v1/health',reuseExistingServer:!process.env.CI,timeout:60000,
+    env:{HOST:'127.0.0.1',PORT:'4173',AI_PROVIDER:'rules',AUTH_SQLITE_PATH:':memory:',DEMO_ACCOUNT:'1',PUBLIC_ORIGIN:'http://127.0.0.1:4173'}
+  },
 });

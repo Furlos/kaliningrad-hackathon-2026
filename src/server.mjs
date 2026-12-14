@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
+import { openAccountStore, makeAccountHandler } from './accounts.mjs';
+import { serveFrontend } from './static-site.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
@@ -60,7 +62,8 @@ function makeRateLimiter({ generalPerMinute = Number(process.env.GENERAL_RATE_LI
   };
 }
 
-export function createApiServer({ catalog: activeCatalog = catalog, provider: activeProvider = provider, rateLimits } = {}) {
+export function createApiServer({ catalog: activeCatalog = catalog, provider: activeProvider = provider, rateLimits, accountStore = null, accountOptions, frontendDir = null } = {}) {
+const handleAccount = accountStore ? makeAccountHandler(accountStore,accountOptions) : null;
 const rateLimit = makeRateLimiter(rateLimits);
 let bulkActive = false;
 let bulkWindow = { start: 0, count: 0 };
@@ -71,16 +74,22 @@ const server = createServer(async (req, res) => {
     res.setTimeout(30_000, () => res.destroy());
     const origin = req.headers.origin;
     if (origin && allowedOrigins.includes(origin)) { res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin'); res.setHeader('access-control-expose-headers', 'Retry-After'); }
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname.startsWith('/api/v1/account/')) {
+      const retry=rateLimit(req,'general',1);if(retry!==null)return send(res,429,{error:'rate_limited',message:'Слишком много запросов.'});
+      if(!handleAccount)return send(res,503,{error:'storage_unavailable',message:'Хранилище аккаунтов не подключено.'});
+      return await handleAccount(req,res,url,bodyJson,send);
+    }
+    if(await serveFrontend(req,res,url,frontendDir))return;
     if (req.method === 'OPTIONS') {
       res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
       res.setHeader('access-control-allow-headers', 'content-type');
       res.writeHead(204); return res.end();
     }
-    const url = new URL(req.url, 'http://127.0.0.1');
     const path = url.pathname.replace('/api/v1/', '');
     const generalRetry = rateLimit(req, 'general', 1);
     if (generalRetry !== null) { res.setHeader('retry-after', String(generalRetry)); return send(res, 429, { error: 'rate_limited', message: 'Too many requests; retry later.' }); }
-    if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', provider: activeProvider.status?.().mode ?? process.env.AI_PROVIDER ?? 'rules', ...(typeof activeProvider.status === 'function' ? { ai: activeProvider.status() } : {}) });
+    if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', storage: accountStore?.engine ?? 'disabled', provider: activeProvider.status?.().mode ?? process.env.AI_PROVIDER ?? 'rules', ...(typeof activeProvider.status === 'function' ? { ai: activeProvider.status() } : {}) });
     if (req.method === 'GET' && url.pathname === '/api/v1/catalog') return send(res, 200, { offers: getCatalog(activeCatalog) });
     if (req.method === 'GET' && url.pathname === '/api/v1/suppliers') return send(res, 200, { suppliers: getSuppliers(activeCatalog) });
     if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch','batch/bulk','batch/semantic'].includes(path)) return send(res, 404, { error: 'not_found' });
@@ -142,7 +151,10 @@ return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const server = createApiServer();
+  const accountStore=await openAccountStore();
+  const server = createApiServer({accountStore,frontendDir:resolve(root,'frontend/dist')});
+  const shutdown=()=>server.close(()=>void accountStore.close().finally(()=>process.exit(0)));
+  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? '127.0.0.1';
   server.listen(port, host, () => console.log(`AutoSnab API listening on http://${host}:${port}`));

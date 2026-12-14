@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import type { ApiConfig, AssistantResponse, BasketNeed, BasketQuote, CatalogOffer, ComparisonOption, ConversationContext, HistoryEntry, SupplierInfo, Unit } from './types/procurement';
 import { createApi, initialApiConfig, readApiConfig, writeApiConfig } from './api';
 import './styles.css';
+import { useAccount, type Workspace } from './accounts';
 
 type Section = 'Закупки' | 'Каталог' | 'Поставщики' | 'Импорт' | 'История' | 'Аналитика' | 'О продукте';
 type ChatMessage = { role: 'assistant' | 'user'; text: string; tone?: 'error' | 'success'; provider?: string };
@@ -22,7 +23,7 @@ function providerLabel(source?: string): string {
 }
 const NAV: Section[] = ['Закупки', 'Каталог', 'Поставщики', 'Импорт', 'История', 'Аналитика', 'О продукте'];
 const EXAMPLES = ['Нужно 12 л пастеризованного молока 3,2% и 45 куриных яиц С1.', 'Подбери 8 кг пшеничной муки высшего сорта.', 'Нужно 20 л подсолнечного масла, замену не предлагать.'];
-const HISTORY_KEY = 'autosnab.history.v1';
+// Account history is stored in the database, not localStorage.
 const ID = () => `need-${Math.random().toString(36).slice(2, 8)}`;
 const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(n);
 const rub = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₽`;
@@ -42,11 +43,6 @@ function sourceUnit(text: string | undefined, fallback: Unit): Unit {
   return 'kg';
 }
 
-function readHistory(): HistoryEntry[] {
-  try { const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); return Array.isArray(parsed) ? parsed : []; }
-  catch { return []; }
-}
-function saveHistory(items: HistoryEntry[]) { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); }
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type })); const a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 300);
@@ -94,7 +90,7 @@ function App() {
   const [compare, setCompare] = useState<ComparisonOption[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareLoading, setCompareLoading] = useState(false);
-  const [history, setHistory] = useState<HistoryEntry[]>(() => readHistory());
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyQuery, setHistoryQuery] = useState('');
   const [period, setPeriod] = useState('all');
   const [importRows, setImportRows] = useState<Array<{ request_id: string; text: string; valid: boolean; issue: string }>>([]);
@@ -119,7 +115,24 @@ function App() {
   const [pastedImport, setPastedImport] = useState('');
 
   useEffect(() => { writeApiConfig(config); }, [config]);
-  useEffect(() => { saveHistory(history); }, [history]);
+  const [historyPeriod,setHistoryPeriod]=useState<'all'|'5'|'30'>('all');
+  const [historyClock,setHistoryClock]=useState(Date.now);
+  const [authMode,setAuthMode]=useState<'login'|'register'>('login');
+  const [username,setUsername]=useState('');
+  const [password,setPassword]=useState('');
+  const workspace:Workspace={mode,quote,needs,conversationContext,chat:chat.slice(-200),history:history.slice(0,200),message,lastMessage,clarification};
+  const account=useAccount(workspace,w=>{
+    setMode(w.mode);setQuote(w.quote);setNeeds(w.needs);setConversationContext(w.conversationContext);setChat(w.chat);setHistory(w.history);
+    setMessage(w.message);setLastMessage(w.lastMessage);setClarification(w.clarification);setError('');
+    setImportRows([]);setBatchAnswers(null);setPastedImport('');setImportError('');setCompareOpen(false);setDetail(null);setDraftOpen(false);
+  });
+  useEffect(()=>{const timer=setInterval(()=>setHistoryClock(Date.now()),15000);return()=>clearInterval(timer);},[]);
+  const accountLocked=!account.ready||account.busy;
+  const canSwitch=!loading&&!importing&&!compareLoading&&!account.busy;
+  async function submitAccount(e:FormEvent){
+    e.preventDefault();if(!canSwitch)return;
+    await account.auth(authMode,username,password);setPassword('');
+  }
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [chat, loading]);
   useEffect(() => {
     const controller = new AbortController(); setCatalogError(''); setCatalogLoading(true); setHealth('подключение');
@@ -165,7 +178,8 @@ function App() {
   }).sort((a, b) => sort === 'price_asc' ? a.pack_price_rub - b.pack_price_rub : sort === 'price_desc' ? b.pack_price_rub - a.pack_price_rub : sort === 'stock_desc' ? b.stock_packs - a.stock_packs : a.name.localeCompare(b.name, 'ru')), [catalog, search, supplierFilter, categoryFilter, stockOnly, sort]);
 
   const visibleHistory = useMemo(() => history.filter((h) => (historyDraftFilter === 'all' || h.kind === historyDraftFilter)
-    && (!historyQuery || `${h.title} ${h.message} ${h.id}`.toLocaleLowerCase('ru').includes(historyQuery.toLocaleLowerCase('ru')))), [history, historyDraftFilter, historyQuery]);
+    && (historyPeriod==='all'||new Date(h.created_at).getTime()>=historyClock-Number(historyPeriod)*60000)
+    && (!historyQuery || `${h.title} ${h.message} ${h.id}`.toLocaleLowerCase('ru').includes(historyQuery.toLocaleLowerCase('ru')))), [history, historyDraftFilter, historyQuery, historyPeriod, historyClock]);
   const dateThreshold = period === '30' ? Date.now() - 30 * 86400000 : period === '90' ? Date.now() - 90 * 86400000 : period === 'year' ? Date.now() - 365 * 86400000 : 0;
   const analytics = useMemo(() => history.filter((h) => h.kind === 'order' && h.quote && new Date(h.created_at).getTime() >= dateThreshold), [history, dateThreshold]);
   const spend = analytics.reduce((s, h) => s + (h.quote?.total_rub ?? 0), 0);
@@ -179,13 +193,13 @@ function App() {
   }, [analytics]);
 
   function addHistory(result: BasketQuote, title: string, text: string, needsSnapshot: BasketNeed[]) {
-    const entry: HistoryEntry = { id: `ord-${Date.now()}`, kind: 'order', created_at: new Date().toISOString(), title, message: text,
+    const entry: HistoryEntry = { id: `ord-${crypto.randomUUID()}`, kind: 'order', created_at: new Date().toISOString(), title, message: text,
       mode: result.mode, quote: result, needs: needsSnapshot, source: result.source };
-    setHistory((h) => [entry, ...h]);
+    setHistory((h) => [entry, ...h].slice(0,200));
   }
   function abort() { activeRequest.current?.abort(); activeRequest.current = null; setLoading(false); setError('Запрос отменён.'); }
   async function send(textOverride?: string) {
-    const text = (textOverride ?? message).trim(); if (!text || loading) return;
+    const text = (textOverride ?? message).trim(); if (!text || loading || accountLocked) return;
     setLastMessage(text); setMessage(''); setError(''); setClarification(false); setLoading(true);
     setQuote(null);
     const context: ConversationContext = { ...conversationContext, items: needs.map((need) => ({ request_id: need.need_id, text: need.original_text ?? need.product, quantity: need.quantity, unit: need.unit })) };
@@ -333,18 +347,19 @@ function App() {
     download('autosnab-submission.json', JSON.stringify(official, null, 2), 'application/json');
   }
   function repeatHistory(item: HistoryEntry) { setMode(item.mode); setNeeds(item.needs); setConversationContext({ items: [], pending_text: '', history: [] }); setQuote(null); setSection('Закупки'); if (item.message) { setMessage(item.message); setError('Заявка восстановлена. Нажмите «Отправить» для повторного расчёта.'); } }
-  function persistDraft() { if (!needs.length) return; setHistory((h) => [{ id: `draft-${Date.now()}`, kind: 'draft', created_at: new Date().toISOString(), title: needs.map((n) => n.product).slice(0, 2).join(', '), message: needs.map((n) => n.original_text ?? n.product).join('; '), mode, needs: structuredClone(needs), source: config.mode === 'mock' ? 'mock' : 'api' }, ...h]); setError('Черновик сохранён в истории этого браузера.'); }
+  function persistDraft() { if (!needs.length) return; setHistory((h) => [{ id: `draft-${crypto.randomUUID()}`, kind: 'draft', created_at: new Date().toISOString(), title: needs.map((n) => n.product).slice(0, 2).join(', '), message: needs.map((n) => n.original_text ?? n.product).join('; '), mode, needs: structuredClone(needs), source: config.mode === 'mock' ? 'mock' : 'api' }, ...h]); setError('Черновик добавлен в историю. Проверьте статус сохранения в базе.'); }
 
+  if(!account.ready) return <main className="account-loading"><h1>АвтоСнаб AI</h1><p>{account.status}</p>{account.error&&<><p role="alert">{account.error}</p><button className="button button-primary" onClick={account.retry}>Подключить снова</button></>}</main>;
   return <div className="app-shell functional-shell">
     <aside className={`sidebar ${mobileNav ? 'mobile-nav-open' : ''}`}>
       <div className="brand"><div className="brand-mark">А</div><span>АвтоСнаб.</span><button className="mobile-only icon-button" onClick={() => setMobileNav(false)} aria-label="Закрыть меню">×</button></div>
       <div className="workspace-switch"><span className="workspace-avatar">А</span><span className="workspace-copy"><b>АвтоСнаб AI</b><small>{config.mode === 'mock' ? 'Демо-пространство' : 'Backend API'}</small></span></div>
       <div className="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
       <nav className="side-nav" aria-label="Разделы">{NAV.map((item, i) => <button key={item} type="button" aria-label={item} aria-current={section === item ? 'page' : undefined} className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => { setSection(item); setMobileNav(false); }}><span className="nav-number">0{i + 1}</span><span>{item}</span></button>)}</nav>
-      <div className="sidebar-bottom"><div className="sidebar-rule"/><button className="guest-profile" onClick={() => setProfileTab('profile')} type="button"><span className="guest-avatar">Г</span><span className="guest-copy"><b>Гость</b><small>Без регистрации</small></span><span>⚙</span></button></div>
+      <div className="sidebar-bottom"><div className="sidebar-rule"/><button aria-label="Личный кабинет" className="guest-profile" onClick={() => setProfileTab('profile')} type="button"><span className="guest-avatar">{account.user?.username?.slice(0,1).toUpperCase()??"Г"}</span><span className="guest-copy"><b>{account.user?.username??"Гость"}</b><small>{account.user?.kind==="demo"?"Демо-аккаунт":account.user?.kind==="registered"?"Личный кабинет":"Без регистрации"}</small></span><span>⚙</span></button></div>
     </aside>
     <main className="workspace">
-      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span>{health === 'нет связи' && <button className="text-button" type="button" onClick={() => setConnectionAttempt((n) => n + 1)}>Подключить снова</button>}<button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
+      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className="save-status" role="status">{account.status}</span>{account.error&&<button className="text-button danger" title={account.error} onClick={account.retry}>Повторить сохранение</button>}<span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span>{health === 'нет связи' && <button className="text-button" type="button" onClick={() => setConnectionAttempt((n) => n + 1)}>Подключить снова</button>}<button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
       <div className="main-scroll"><div className="content-wrap">
         <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {section === 'Закупки' ? 'ЗАКУПКИ РЕСТОРАНА' : 'РАБОЧАЯ ОБЛАСТЬ'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Опишите заказ обычным языком. Система подберёт предложения и посчитает полную стоимость.' : section === 'Каталог' ? 'Предложения, фасовки, цены и остатки из подключённого каталога.' : section === 'Поставщики' ? 'Условия минимального заказа и доставки из API.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетного расчёта.' : section === 'История' ? 'Заказы и черновики, сохранённые в этом браузере.' : section === 'Аналитика' ? 'Сводка строится только по сохранённым расчётам.' : 'Как работает подбор и где посмотреть материалы проекта.'}</p></div>{section !== 'О продукте' && <button className="button button-secondary new-request" onClick={() => { activeRequest.current?.abort(); activeRequest.current = null; setLoading(false); setSection('Закупки'); setQuote(null); setNeeds([]); setConversationContext({ items: [], pending_text: '', history: [] }); setMessage(''); setLastMessage(''); setClarification(false); setError(''); setChat([{ role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} aria-label="Новая заявка" type="button">＋ Новая заявка</button>}</div>
 
@@ -392,7 +407,7 @@ function App() {
           </div>}
         </section>}
 
-        {section === 'История' && <section className="section-panel"><div className="filter-bar"><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки сохраняются здесь и после перезагрузки.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
+        {section === 'История' && <section className="section-panel"><div className="filter-bar"><select aria-label="Период истории" value={historyPeriod} onChange={e=>{setHistoryPeriod(e.target.value as typeof historyPeriod);setHistoryClock(Date.now());}}><option value="all">Вся история</option><option value="5">Последние 5 минут</option><option value="30">Последние 30 минут</option></select><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки и черновики сохраняются в базе данных. Проверьте выбранный период.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
 
         {section === 'Аналитика' && <section className="section-panel"><div className="filter-bar"><span>Период</span><select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="all">Всё время</option><option value="30">30 дней</option><option value="90">90 дней</option><option value="year">12 месяцев</option></select></div><div className="summary analytics-summary"><div className="metric metric-total"><span>Расходы</span><b>{rub(spend)}</b><small>По сохранённым полным заказам</small></div><div className="metric"><span>Закупки</span><b>{analytics.length}</b><small>В выбранном периоде</small></div><div className="metric"><span>Средний заказ</span><b>{analytics.length ? rub(Math.round(spend / analytics.length)) : '—'}</b><small>Рассчитано из истории</small></div></div><div className="analytics-grid"><article className="chart-panel"><h2>Расходы по поставщикам</h2>{supplierSpend.length ? supplierSpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...supplierSpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel"><h2>Расходы по категориям</h2>{categorySpend.length ? categorySpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...categorySpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel trend-panel"><h2>Динамика закупок</h2>{analytics.length ? <div className="trend-list">{[...analytics].reverse().map((h) => <div key={h.id}><time>{new Date(h.created_at).toLocaleDateString('ru-RU')}</time><span>{h.title}</span><b>{rub(h.quote?.total_rub ?? 0)}</b></div>)}</div> : <p className="muted">Нет сохранённых заказов. Экономия не рассчитывается и не показывается.</p>}</article></div></section>}
 
@@ -405,7 +420,18 @@ function App() {
     {draftOpen && <Modal title="Добавить потребность" close={() => setDraftOpen(false)}><p className="muted">Введите исходное описание и количество. Товар и характеристики проверит backend.</p><label>Описание товара<textarea value={draftText} onChange={(e) => setDraftText(e.target.value)} placeholder="Например: 12 л пастеризованного молока 3,2%"/></label><div className="draft-fields"><label>Количество<input type="number" min="0.01" value={draftQty} onChange={(e) => setDraftQty(e.target.value)}/></label><label>Единица<select value={draftUnit} onChange={(e) => setDraftUnit(e.target.value as Unit)}>{units.map((u) => <option key={u} value={u}>{unitNames[u]}</option>)}</select></label></div><div className="dialog-foot"><button className="button button-secondary" onClick={() => setDraftOpen(false)}>Отмена</button><button className="button button-primary" onClick={saveDraft}>Добавить в черновик</button></div></Modal>}
     {detail && <Modal title={detail.name} close={() => setDetail(null)}><div className="detail-facts"><p><b>offer_id:</b> {detail.offer_id}</p><p><b>Поставщик:</b> {detail.supplier_id}</p><p><b>Категория:</b> {detail.category}</p><p><b>Упаковка:</b> {fmt(detail.pack_quantity)} {unitNames[detail.base_unit]}</p><p><b>Цена:</b> {rub(detail.pack_price_rub)}</p><p><b>Остаток:</b> {detail.stock_packs} уп.</p><p className="muted">Только поля официального синтетического каталога.</p></div><button className="button button-primary" onClick={() => void addOffer(detail)}>Добавить потребность</button></Modal>}
     {compareOpen && <Modal title="Сравнение допустимых предложений" close={() => setCompareOpen(false)}><p className="muted">Стоимость товара и тарифы поставщика. Минимальный заказ может зависеть от остальных позиций корзины.</p>{compareLoading ? <p>Загружаем варианты…</p> : compare.length ? <div className="compare-list">{compare.slice(0, 3).map((c) => <article className="compare-option" key={c.offer.offer_id}><b>{c.offer.name}</b><small>{c.offer.offer_id} · {c.offer.supplier_id} · {c.packs} уп. · остаток {c.offer.stock_packs}</small><p>Товар {rub(c.goods_total_rub)} · доставка по тарифу {rub(c.delivery_total_rub)}</p><small>Минимальный заказ поставщика: {rub(c.min_order_rub ?? 0)}. Итоговую доставку и MOQ считайте для полной корзины.</small><small>{c.explanation}</small></article>)}</div> : <div className="empty-state"><h3>Нет сравнимых предложений</h3><p>Для этого запроса API не вернул допустимые варианты.</p></div>}</Modal>}
-    {profileTab && <Modal title={profileTab === 'settings' ? 'Подключение backend' : 'Гостевой доступ'} close={() => setProfileTab(null)}>{profileTab === 'settings' ? <div className="settings-form"><p>Приложение обращается к настоящему backend API. Для публикации укажите HTTPS URL API в переменной <code>VITE_API_BASE_URL</code>; если переменная не задана, используется адрес сайта с путём <code>/api/v1</code>.</p><label>Base URL<input value={config.baseUrl} onChange={(e) => setConfig((c) => ({ ...c, baseUrl: e.target.value }))} placeholder="https://api.example.org/api/v1"/></label><button className="button button-secondary" onClick={() => { setConfig({ ...initialApiConfig }); setHealth('подключаемся…'); }}>Сбросить настройки</button><p className="muted">Статус: {health || 'проверяем…'}. Ключи провайдера остаются на сервере.</p></div> : <div><p>Можно пользоваться без регистрации. Заказы, история и настройки сохраняются только в этом браузере.</p><p className="muted">Покупка поставщику не отправляется: приложение рассчитывает подбор и стоимость.</p></div>}</Modal>}
+    {profileTab && <Modal title={profileTab === 'settings' ? 'Подключение backend' : 'Личный кабинет'} close={() => {if(!account.busy){setPassword("");setProfileTab(null);}}}>{profileTab === 'settings' ? <div className="settings-form"><p>Приложение обращается к настоящему backend API. Для публикации укажите HTTPS URL API в переменной <code>VITE_API_BASE_URL</code>; если переменная не задана, используется адрес сайта с путём <code>/api/v1</code>.</p><label>Base URL<input value={config.baseUrl} onChange={(e) => setConfig((c) => ({ ...c, baseUrl: e.target.value }))} placeholder="https://api.example.org/api/v1"/></label><button className="button button-secondary" onClick={() => { setConfig({ ...initialApiConfig }); setHealth('подключаемся…'); }}>Сбросить настройки</button><p className="muted">Статус: {health || 'проверяем…'}. Ключи провайдера остаются на сервере.</p></div> : <div className="account-form">
+      <p className="account-state"><b>{account.user?.username??'Гость'}</b><span>{account.status}</span></p>
+      {account.user?.kind==='guest'?<>
+       <p>Пользуйтесь без регистрации: история и текущая закупка хранятся в базе и доступны по cookie этого браузера. Регистрация сохранит текущую рабочую область.</p>
+       <div className="account-tabs"><button type="button" className={'button '+(authMode==='login'?'button-primary':'button-secondary')} onClick={()=>setAuthMode('login')}>Вход</button><button type="button" className={'button '+(authMode==='register'?'button-primary':'button-secondary')} onClick={()=>setAuthMode('register')}>Регистрация</button></div>
+       <form onSubmit={submitAccount} className="settings-form"><label>Логин<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} maxLength={32}/></label><label>Пароль<input required type="password" autoComplete={authMode==='register'?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} maxLength={128} minLength={authMode==='register'?8:1}/></label>
+       <button className="button button-primary" disabled={!canSwitch} type="submit">{account.busy?'Обработка…':authMode==='login'?'Войти':'Создать аккаунт'}</button></form>
+       <p className="muted">Демо: admin / admin. У каждого браузера отдельная демо-история; это не административная учётная запись.</p>
+      </>:<><p>{account.user?.kind==='demo'?'Демо-кабинет изолирован для этого браузера.':'Ваши заявки доступны после входа с другого устройства.'}</p><button className="button button-secondary" disabled={!canSwitch} onClick={()=>{void account.auth('logout');setPassword('');}}>Выйти</button></>}
+      {account.error&&<p role="alert" className="error-banner">{account.error}</p>}
+      <p className="muted">Приложение рассчитывает закупки, но не отправляет реальные заказы.</p>
+    </div>}</Modal>}
     {presentationOpen && import.meta.env.VITE_PRESENTATION_URL && <Modal title="Презентация АвтоСнаб AI" close={() => setPresentationOpen(false)}><div className="presentation-frame"><iframe src={import.meta.env.VITE_PRESENTATION_URL} title="Интерактивная презентация АвтоСнаб AI" allow="fullscreen" loading="lazy"/></div></Modal>}
   </div>;
 }

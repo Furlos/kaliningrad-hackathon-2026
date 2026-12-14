@@ -2,7 +2,7 @@ name: AutoSnab checks
 
 on:
   push:
-    branches: [main, frontend, backend, integration, backend-final, ai-integration, deploy-ai-test-0917b70, semantic-v2]
+    branches: [main, frontend, backend, integration, backend-final, ai-integration, deploy-ai-test-0917b70, semantic-v2, accounts-preview]
   pull_request:
   workflow_dispatch:
 
@@ -12,6 +12,19 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: autosnab
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: autosnab
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U autosnab'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,7 +33,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: npm install --omit=dev
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://autosnab:local-ci-only@127.0.0.1:5432/autosnab
       - name: Measure blind semantic regression
         run: node scripts/benchmark-blind-100.mjs
       - name: Require official score 60/60

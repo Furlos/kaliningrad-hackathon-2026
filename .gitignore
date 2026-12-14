@@ -19,3 +19,8 @@ __pycache__/
 
 frontend/playwright-report/
 frontend/test-results/
+
+# Local account database
+/data/
+*.sqlite-wal
+*.sqlite-shm

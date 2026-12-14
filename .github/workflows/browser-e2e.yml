@@ -2,7 +2,7 @@ name: AutoSnab browser E2E
 
 on:
   push:
-    branches: [integration, main, ai-integration, deploy-ai-test-0917b70, semantic-v2]
+    branches: [integration, main, ai-integration, deploy-ai-test-0917b70, semantic-v2, accounts-preview]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,7 +36,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_MODE: http
-          VITE_API_BASE_URL: http://127.0.0.1:8787/api/v1
+          VITE_API_BASE_URL: /api/v1
         run: npm run build
       - name: Run desktop and mobile end-to-end suite
         working-directory: frontend

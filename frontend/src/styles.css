@@ -499,3 +499,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .import-progress,.import-pagination,.import-summary { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:14px 0; font-size:13px; }
 .import-progress progress { flex:1 1 160px; accent-color:#375B38; width:100%; height:12px; }
 .import-summary span { background:#f0f3ed; padding:8px 12px; border-radius:4px; }
+
+.account-loading{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;background:var(--surface);}
+.account-form{display:grid;gap:12px}.account-form p{margin:0;line-height:1.55}.account-tabs{display:flex;gap:8px}.account-state{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:var(--olive-soft-2);border-radius:6px}.account-state span,.save-status{font-size:11px;color:var(--muted);white-space:nowrap}.account-form .settings-form{margin:0}
+@media(max-width:700px){.topbar-right .save-status{display:none}.account-state{flex-wrap:wrap}}

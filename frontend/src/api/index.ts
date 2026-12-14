@@ -8,7 +8,7 @@ export const initialApiConfig: ApiConfig = {
   mode: import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'http',
   // Production uses same-origin HTTPS by default (for a Space/API reverse proxy).
   // Local development keeps the documented backend port.
-  baseUrl: import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? `${window.location.origin}/api/v1` : 'http://127.0.0.1:8787/api/v1'),
+  baseUrl: import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? `${window.location.origin}/api/v1` : '/api/v1'),
 };
 export function readApiConfig(): ApiConfig {
   try {
