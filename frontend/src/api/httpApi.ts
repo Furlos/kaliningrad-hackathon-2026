@@ -24,6 +24,10 @@ export class HttpProcurementApi implements ProcurementApi {
 
   private async request<T>(path: string, options: RequestInit = {}, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) throw new DOMException('Запрос отменён', 'AbortError');
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      const apiUrl = new URL(`${this.config.baseUrl}${path}`, window.location.href);
+      if (apiUrl.protocol !== 'https:') throw new HttpApiError('Страница открыта по HTTPS, а API задан по HTTP. Укажите HTTPS URL backend в настройках или VITE_API_BASE_URL.');
+    }
     let response: Response;
     try {
       response = await fetch(`${this.config.baseUrl}${path}`, {
@@ -72,12 +76,16 @@ export class HttpProcurementApi implements ProcurementApi {
     const response = await this.request<CompareApiResponse>('/compare', { method: 'POST', body: JSON.stringify({ request_id: request.request_id, text: request.text }) }, signal);
     if (response.status !== 'ok') return [];
     const catalog = this.catalogCache ?? await this.catalog({}, signal);
+    const suppliers = await this.suppliers(signal);
+    const tariffById = new Map(suppliers.map((supplier) => [supplier.supplier_id, supplier]));
     const byId = new Map(catalog.map((offer) => [offer.offer_id, offer]));
     return response.offers.slice(0, Math.min(3, request.limit ?? 3)).map((item) => {
       const offer = byId.get(item.offer_id);
       if (!offer) throw new HttpApiError(`Сравнение вернуло offer_id ${item.offer_id}, которого нет в /catalog.`);
-      return { offer, packs: item.packs, goods_total_rub: item.total_rub, delivery_total_rub: 0,
-        total_rub: item.total_rub, allowed: true, explanation: item.substitutions.length ? item.substitutions.join('; ') : item.status === 'exact' ? 'Точное совпадение.' : 'Разрешённый аналог.' };
+      const tariff = tariffById.get(item.supplier_id);
+      return { offer, packs: item.packs, goods_total_rub: item.total_rub, delivery_total_rub: tariff?.delivery_rub ?? 0,
+        total_rub: item.total_rub + (tariff?.delivery_rub ?? 0), min_order_rub: tariff?.min_order_rub,
+        allowed: true, explanation: item.substitutions.length ? item.substitutions.join('; ') : item.status === 'exact' ? 'Точное совпадение.' : 'Разрешённый аналог.' };
     });
   }
 
