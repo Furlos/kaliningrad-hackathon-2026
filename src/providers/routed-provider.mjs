@@ -62,7 +62,7 @@ export class RoutedProvider extends AIProvider {
       if (!this.reserve(route)) continue;
       attempts++;
       try {
-        const responses = await route.provider.extractMany(pending.map(({ text }) => ({ text })));
+        const responses = await route.provider.extractBatch(pending.map(({ text }) => ({ text })));
         if (!Array.isArray(responses) || responses.length !== pending.length) throw new Error('Invalid provider batch');
         const next = [];
         pending.forEach((entry, index) => {

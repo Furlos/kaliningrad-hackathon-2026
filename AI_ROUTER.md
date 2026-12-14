@@ -35,6 +35,12 @@ cd frontend && npm ci && npm run build && npm test && npm run test:e2e
 
 CI на ai-integration запускает правила и регрессии. Тесты router имитируют HTTP-ответы и проверяют переключение, ограничения, кэш и математический результат; они не являются доказательством реального инференса.
 
-До живой проверки получить ключи и сравнить модели по 12 независимым размеченным запросам. Существующий benchmark-semantic.mjs запускается с --provider=openai-compatible --limit=12 --repeats=1 и соответствующими OPENAI_BASE_URL/OPENAI_MODEL/OPENAI_API_KEY. Для Groq указать OPENAI_REASONING_EFFORT=none. Этот старый benchmark использует json_schema; для Gemini и Cloudflare сначала проверить совместимость формата, либо запускать подготовленный scripts/benchmark-router.mjs. Не считать кэш, fallback или mock реальным ответом модели.
+До живой проверки получить ключи и сравнить модели по 12 независимым размеченным запросам:
+
+    node scripts/benchmark-router.mjs --provider=rules
+    node scripts/benchmark-router.mjs --provider=groq --limit=12 --batch-size=4 --repeats=1 --confirm-free
+    node scripts/benchmark-router.mjs --provider=gemini --limit=12 --batch-size=4 --repeats=1 --confirm-free
+
+Скрипт сравнивает каждый выбранный реальный API с RulesProvider, без кэша и fallback; соблюдает локальные квоты, записывает точность, покрытие, задержки пакетов и стабильность. Для проверки одиночных вызовов использовать --batch-size=1. Для повторяемости --repeats=2, только если подтверждены квоты. Отчёт extraction-level: он оценивает кандидата категории до обязательного подтверждения в диалоге, а не итоговый выбор товара. Отдельно проверять весь UI. Не считать кэш, fallback или mock реальным ответом модели.
 
 Никаких ключей в Git, Vite, чате или логах. Реальный внешний вызов пока не выполнен. Обновление публичной версии только после QA и проверки бесплатных квот.

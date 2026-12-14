@@ -61,7 +61,7 @@ test('invalid semantic extraction falls back instead of changing quantity', asyn
 test('identical concurrent requests coalesce and request caps are enforced', async () => {
   let now = 100_000, count = 0;
   const rules = new RulesProvider();
-  const provider = { model: 'test-model', async extractMany(requests) {
+  const provider = { model: 'test-model', async extractBatch(requests) {
     count++;
     await new Promise((resolve) => setTimeout(resolve, 5));
     return Promise.all(requests.map((r) => rules.extract(r)));

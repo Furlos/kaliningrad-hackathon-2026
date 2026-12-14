@@ -90,7 +90,7 @@ export class OpenAICompatibleProvider extends AIProvider {
     return { ...this.validateResponse(raw, request), modelUsed: model };
   }
 
-  async extractMany(requests) {
+  async extractBatch(requests) {
     if (!Array.isArray(requests) || requests.length < 1 || requests.length > 8) throw new Error('Extraction batch must contain 1–8 requests');
     if (requests.length === 1) return [await this.extract(requests[0])];
     const schema = { type: 'object', additionalProperties: false, required: ['items'],

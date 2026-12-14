@@ -44,6 +44,24 @@ describe('HTTP adapter contract checks', () => {
     expect(JSON.parse(fetch.mock.calls[0][1].body).context).toBeDefined();
   });
 
+  it('preserves actual backend AI provenance without inventing a model', async () => {
+    const api = new HttpProcurementApi({ mode: 'http', baseUrl: 'http://localhost/api/v1' });
+    const context = { items: [], pending_text: '30 штук яичек', history: [] };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
+      status: 'clarification_required', assistant_message: 'Вы имеете в виду «Яйца»?', context,
+      basket: null, provider: 'llm:gemini:gemini-test',
+    }), { status: 200 }));
+    const response = await api.chat({ mode: 'basket', message: '30 штук яичек', conversation_id: 'provenance', current_needs: [] });
+    expect(response.status).toBe('clarification');
+    expect(response.provider).toBe('llm:gemini:gemini-test');
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
+      status: 'no_feasible_basket', assistant_message: 'Нет полного заказа.', context,
+      basket: { status: 'no_feasible_basket', reason: 'no_compatible_in_stock_offer', provider: 'rules-fallback' },
+    }), { status: 200 }));
+    const fallback = await api.chat({ mode: 'basket', message: 'нет в наличии', conversation_id: 'fallback', current_needs: [] });
+    expect(fallback.provider).toBe('rules-fallback');
+  });
+
   it('blocks an insecure HTTP API from an HTTPS product page', async () => {
     const fetch = vi.fn(); globalThis.fetch = fetch;
     vi.stubGlobal('window', { location: { protocol: 'https:', href: 'https://autosnab.example/' } });

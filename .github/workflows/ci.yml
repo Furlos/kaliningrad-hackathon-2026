@@ -27,6 +27,17 @@ jobs:
           python3 materials/evaluate.py materials/example_answers.json /tmp/submission.json > /tmp/evaluation.json
           python3 -c "import json; data=json.load(open('/tmp/evaluation.json')); score=data['automated_score_out_of_60']; print(f'Official evaluation: {score}/60'); assert score == 60, f'Expected 60/60, got {score}/60'"
 
+      - name: Require 60/60 with unconfigured router fallback
+        env:
+          GROQ_API_KEY: ''
+          GEMINI_API_KEY: ''
+          CLOUDFLARE_API_TOKEN: ''
+          AI_GATEWAY_API_KEY: ''
+        run: |
+          node src/cli.mjs materials/examples.json /tmp/router-submission.json --provider router
+          python3 materials/evaluate.py materials/example_answers.json /tmp/router-submission.json > /tmp/router-evaluation.json
+          python3 -c "import json; score=json.load(open('/tmp/router-evaluation.json'))['automated_score_out_of_60']; print(f'Router fallback evaluation: {score}/60'); assert score == 60"
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

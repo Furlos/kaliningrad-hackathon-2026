@@ -19,7 +19,7 @@ for (let index = 0; index < args.length; index += 1) {
   if (arg === '--catalog') catalogPath = resolve(args[++index]);
   else if (arg === '--provider') providerName = args[++index];
   else if (arg === '--help' || arg === '-h') {
-    console.log('Usage: node src/cli.mjs <requests.json> <submission.json> [--catalog path] [--provider rules|openai-compatible|auto]');
+    console.log('Usage: node src/cli.mjs <requests.json> <submission.json> [--catalog path] [--provider rules|openai-compatible|auto|router]');
     process.exit(0);
   } else if (!inputPath) inputPath = resolve(arg);
   else if (!outputPath) outputPath = resolve(arg);
