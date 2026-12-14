@@ -110,13 +110,14 @@ export class HttpProcurementApi implements ProcurementApi {
       assistant_message: string;
       context: NonNullable<AssistantRequest['context']>;
       basket: BasketApiResponse | null;
+      provider?: string;
     }>('/conversation/turn', { method: 'POST', body: JSON.stringify({ message: request.message, context: request.context }) }, signal);
     const updated_needs: BasketNeed[] = response.context.items.map((item) => {
       const source = request.current_needs.find((need) => need.need_id === item.request_id);
       return source ? { ...source, original_text: item.text, quantity: item.quantity ?? source.quantity, unit: item.unit ?? source.unit }
         : { need_id: item.request_id, product: item.text, quantity: item.quantity ?? 1, unit: item.unit ?? 'pcs', original_text: item.text };
     });
-    if (response.status === 'clarification_required') return { status: 'clarification', assistant_message: response.assistant_message, updated_needs, context: response.context };
+    if (response.status === 'clarification_required') return { status: 'clarification', assistant_message: response.assistant_message, updated_needs, context: response.context, provider: response.provider };
     if (request.mode === 'single' && response.context.items.length === 1) {
       const item = response.context.items[0];
       const quote = item.quantity !== undefined
@@ -128,13 +129,13 @@ export class HttpProcurementApi implements ProcurementApi {
         : { ...single, updated_needs, context: response.context };
     }
     if (response.status === 'no_feasible_basket' || !response.basket || response.basket.status !== 'optimal') {
-      return { status: 'no_match', assistant_message: response.assistant_message, reason: response.basket?.status === 'no_feasible_basket' ? response.basket.reason : undefined, updated_needs, context: response.context };
+      return { status: 'no_match', assistant_message: response.assistant_message, reason: response.basket?.status === 'no_feasible_basket' ? response.basket.reason : undefined, updated_needs, context: response.context, provider: response.basket?.provider ?? response.provider };
     }
     const requests: BasketRequest[] = response.context.items.map((item) => ({ request_id: item.request_id, text: item.text, quantity: item.quantity, unit: item.unit }));
     const normalized = await this.basketQuote(response.basket, requests, signal);
     const quote: BasketQuote = { ...normalized, mode: request.mode };
     const needs = quote.lines.map((line) => line.need);
-    return { status: 'ready', assistant_message: response.assistant_message, quote, updated_needs: needs, context: response.context };
+    return { status: 'ready', assistant_message: response.assistant_message, quote, updated_needs: needs, context: response.context, provider: response.basket.provider };
   }
 
   async basketQuote(response: Extract<BasketApiResponse, { status: 'optimal' }>, requests: BasketRequest[], signal?: AbortSignal) {
@@ -172,13 +173,13 @@ export class HttpProcurementApi implements ProcurementApi {
           shortfall_rub: Math.max(0, min - supplier.merchandise_rub) };
       }),
       goods_total_rub: response.merchandise_rub, delivery_total_rub: response.delivery_rub,
-      total_rub: response.total_rub, explanation: 'Расчёт получен от backend API.', source: 'api' as const };
+      total_rub: response.total_rub, explanation: 'Расчёт получен от backend API.', source: 'api' as const, provider: response.provider };
   }
 
   async singleResponse(response: QuoteApiResponse, originalText: string, signal?: AbortSignal): Promise<AssistantResponse> {
     if (response.status === 'no_match' || !response.offer_id || response.packs === null || response.quantity === null || response.total_rub === null) {
       return { status: 'no_match', reason: response.explanation, updated_needs: [],
-        assistant_message: response.explanation ?? 'Backend не нашёл допустимого предложения.' };
+        assistant_message: response.explanation ?? 'Backend не нашёл допустимого предложения.', provider: response.provider };
     }
     const catalog = this.catalogCache ?? await this.catalog({}, signal);
     const offer = catalog.find((item) => item.offer_id === response.offer_id);
@@ -192,9 +193,9 @@ export class HttpProcurementApi implements ProcurementApi {
       match_status: response.status }], suppliers: [{ supplier_id: offer.supplier_id,
         goods_total_rub: response.total_rub, min_order_rub: 0, delivery_rub: 0, min_order_met: true, shortfall_rub: 0 }],
       goods_total_rub: response.total_rub, delivery_total_rub: 0, total_rub: response.total_rub,
-      explanation: response.explanation ?? 'Подбор выполнен backend API.', source: 'api' as const,
+      explanation: response.explanation ?? 'Подбор выполнен backend API.', source: 'api' as const, provider: response.provider,
       official_result: { request_id: response.request_id, status: response.status, offer_id: response.offer_id,
         packs: response.packs, quantity: response.quantity, unit: response.unit, total_rub: response.total_rub } };
-    return { status: 'ready', quote, updated_needs: [need], assistant_message: response.explanation ?? `Выбрано ${offer.offer_id}, ${response.total_rub} ₽.` };
+    return { status: 'ready', quote, updated_needs: [need], provider: response.provider, assistant_message: response.explanation ?? `Выбрано ${offer.offer_id}, ${response.total_rub} ₽.` };
   }
 }

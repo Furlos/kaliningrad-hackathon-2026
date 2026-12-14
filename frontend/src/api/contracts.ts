@@ -39,7 +39,7 @@ export type CompareApiResponse = {
   }>;
 };
 
-export type BasketApiResponse =
+export type BasketApiResponse = (
   | {
       status: 'optimal';
       lines: Array<{
@@ -53,11 +53,12 @@ export type BasketApiResponse =
   | {
       status: 'no_feasible_basket'; lines: []; suppliers: []; merchandise_rub: null; delivery_rub: null;
       total_rub: null; uncovered_need_ids: string[]; reason: string;
-    };
+    }
+) & { provider?: string };
 
 export type BasketRequest = OfficialRequest & { quantity?: number; unit?: CatalogOffer['base_unit'] };
 
-export type HealthApiResponse = { status?: string; provider?: string; ai_provider?: string; mode?: string };
+export type HealthApiResponse = { status?: string; provider?: string; ai_provider?: string; mode?: string; ai?: { mode: string; configured: number; routes: Array<{ name: string; model: string }> } };
 
 export interface ProcurementApi {
   readonly config: ApiConfig;

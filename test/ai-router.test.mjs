@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoutedProvider } from '../src/providers/openai-compatible-provider.mjs';
+import { RoutedProvider } from '../src/providers/routed-provider.mjs';
+import { RulesProvider } from '../src/providers/rules-provider.mjs';
+import { loadCatalog } from '../src/catalog.mjs';
+import { optimizeBasket } from '../src/service.mjs';
+import { conversationTurn } from '../src/conversation.mjs';
+
+const milk = { text: '12 л молока пастеризованного 3,2%' };
+const eggs = { text: '45 шт яиц куриных С1' };
+const raw = (category, quantity, unit, attributes = {}) => ({ category, quantity, unit, attributes, negativeAttributes: {}, allowedSubstitutions: {}, unresolvedConstraints: [] });
+const milkRaw = raw('Молоко', 12, 'l');
+const eggsRaw = raw('Яйца', 45, 'pcs');
+const reply = (object, model = 'mock-model') => new Response(JSON.stringify({ model, choices: [{ message: { content: JSON.stringify(object) } }] }), { status: 200 });
+const env = { GROQ_API_KEY: 'test-groq-secret', GEMINI_API_KEY: 'test-gemini-secret' };
+
+test('router without keys really uses deterministic rules and exposes no secret', async () => {
+  const router = createRoutedProvider({});
+  assert.equal(router.status().configured, 0);
+  const spec = await router.extract(milk);
+  assert.equal(spec.source, 'rules-fallback');
+  assert.equal(spec.providerError, 'no_configured_provider');
+  assert.equal(spec.quantityMicros, 12_000_000n);
+});
+
+test('one multi-item upstream call, 429 failover, cached repeat and no catalog or secret leakage', async (t) => {
+  const old = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push({ url, body, auth: options.headers.authorization });
+    if (url.includes('api.groq.com')) return new Response('', { status: 429, headers: { 'retry-after': '60' } });
+    return reply({ items: [milkRaw, eggsRaw] }, 'gemini-test');
+  };
+  t.after(() => { globalThis.fetch = old; });
+  const router = createRoutedProvider(env);
+  const result = await router.extractMany([milk, eggs, milk]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].auth, 'Bearer test-groq-secret');
+  assert.equal(calls[1].auth, 'Bearer test-gemini-secret');
+  assert.deepEqual(JSON.parse(calls[1].body.messages[1].content), [milk.text, eggs.text]);
+  assert.ok(result.every((item) => item.source === 'llm:gemini:gemini-test'));
+  assert.equal(result[1].attributes.grade, 'C1');
+  assert.ok(!JSON.stringify(calls.map((x) => x.body)).includes('P043'));
+  assert.ok(!JSON.stringify(router.status()).includes('secret'));
+  const repeat = await router.extractMany([eggs, milk]);
+  assert.ok(repeat.every((item) => item.source.startsWith('llm-cache:gemini:')));
+  assert.equal(calls.length, 2);
+});
+
+test('invalid semantic extraction falls back instead of changing quantity', async (t) => {
+  const old = globalThis.fetch;
+  globalThis.fetch = async () => reply({ ...milkRaw, quantity: 999 });
+  t.after(() => { globalThis.fetch = old; });
+  const spec = await createRoutedProvider(env).extract(milk);
+  assert.equal(spec.source, 'rules-fallback');
+  assert.equal(spec.quantityMicros, 12_000_000n);
+});
+
+test('identical concurrent requests coalesce and request caps are enforced', async () => {
+  let now = 100_000, count = 0;
+  const rules = new RulesProvider();
+  const provider = { model: 'test-model', async extractMany(requests) {
+    count++;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return Promise.all(requests.map((r) => rules.extract(r)));
+  } };
+  const router = new RoutedProvider([{ name: 'groq', provider, rpm: 1, rpd: 2 }], { now: () => now, cacheTtlMs: 1 });
+  await Promise.all([router.extract(milk), router.extract(milk)]);
+  assert.equal(count, 1);
+  assert.equal((await router.extract(eggs)).source, 'rules-fallback');
+  now += 60_001;
+  assert.equal((await router.extract(eggs)).source, 'llm:groq:test-model');
+  now += 60_001;
+  assert.equal((await router.extract(milk)).source, 'rules-fallback');
+  assert.equal(count, 2);
+});
+
+test('unsupported categories are never silently selected; AI can ask for confirmation', async (t) => {
+  const old = globalThis.fetch;
+  globalThis.fetch = async () => reply(raw('Яйца', 30, 'pcs'));
+  t.after(() => { globalThis.fetch = old; });
+  const router = createRoutedProvider({ GROQ_API_KEY: 'test-secret' });
+  const request = { text: 'Нужно 30 штук яичек' };
+  const spec = await router.extract(request);
+  assert.equal(spec.category, null);
+  assert.equal(spec.suggestedCategory, 'Яйца');
+  const catalog = await loadCatalog(new URL('../materials/catalog.json', import.meta.url));
+  const result = await conversationTurn({ message: request.text }, catalog, router);
+  assert.equal(result.status, 'clarification_required');
+  assert.equal(result.context.items.length, 0);
+  assert.match(result.assistant_message, /Яйца/);
+  assert.match(result.provider, /^llm-cache:groq:/);
+});
+
+test('real deterministic basket with mock extraction preserves the official control total', async (t) => {
+  const old = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return reply({ items: [milkRaw, eggsRaw] }); };
+  t.after(() => { globalThis.fetch = old; });
+  const router = createRoutedProvider({ GROQ_API_KEY: 'test-secret' });
+  const catalog = await loadCatalog(new URL('../materials/catalog.json', import.meta.url));
+  const basket = await optimizeBasket([{ ...milk, request_id: 'm' }, { ...eggs, request_id: 'e' }], catalog, router);
+  assert.equal(calls, 1);
+  assert.equal(basket.total_rub, 1980);
+  assert.equal(basket.lines.find((l) => l.offer_id === 'P043').quantity, 90);
+  assert.match(basket.provider, /^llm:groq:/);
+});

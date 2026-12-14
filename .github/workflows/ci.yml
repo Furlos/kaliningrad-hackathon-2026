@@ -2,7 +2,7 @@ name: AutoSnab checks
 
 on:
   push:
-    branches: [main, frontend, backend, integration, backend-final]
+    branches: [main, frontend, backend, integration, backend-final, ai-integration]
   pull_request:
   workflow_dispatch:
 

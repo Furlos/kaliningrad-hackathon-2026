@@ -93,6 +93,10 @@ export async function conversationTurn(input, catalog, provider) {
       target.text = `${target.text}; ${message}`.slice(0, 2000);
     } else {
       context.pending_text = message;
+      if (changedQuantity && parts.length === 1 && !detectCategory(message) && typeof provider.suggestCategory === 'function') {
+        const suggestion = await provider.suggestCategory({ text: message });
+        if (suggestion) return { ...clarificationResponse(context, message, 'Уточните категорию товара. Вы имеете в виду «' + suggestion.category + '»? Напишите название категории для подтверждения.'), provider: suggestion.source };
+      }
       return clarificationResponse(context, message, 'Уточните товар и количество для закупки, например: «Яйцо куриное С1, 45 штук».');
     }
   }

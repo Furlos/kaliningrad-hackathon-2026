@@ -113,8 +113,9 @@ export async function optimizeBasket(requests, catalog, provider) {
   const ids = new Set();
   for (const request of requests) { if (ids.has(request.request_id)) throw new Error(`Duplicate request_id: ${request.request_id}`); ids.add(request.request_id); }
   if (requests.length > 24) throw new Error('Basket supports at most 24 needs');
-  const specs = await mapLimit(requests, 4, async (request) => {
-    const spec = await provider.extract(request);
+  const extracted = typeof provider.extractMany === 'function' ? await provider.extractMany(requests) : null;
+  const specs = await mapLimit(requests, 4, async (request, index) => {
+    const spec = extracted ? extracted[index] : await provider.extract(request);
     if (request.quantity === undefined) return spec;
     const changed = normalizeUnitAmount(request.quantity, request.unit ?? spec.unit);
     return { ...spec, quantityMicros: changed.quantityMicros, unit: changed.unit };

@@ -1,0 +1,133 @@
+import { AIProvider } from './provider.mjs';
+import { RulesProvider } from './rules-provider.mjs';
+
+const clone = (x) => structuredClone(x);
+const externalSource = (name, model) => 'llm:' + name + ':' + model;
+const cachedSource = (source) => source?.startsWith('llm:') ? source.replace(/^llm:/, 'llm-cache:') : source;
+const safeModel = (model, fallback) => typeof model === 'string' && /^[A-Za-z0-9._/@:-]{1,120}$/.test(model) ? model : fallback;
+
+/** Bounded, process-local router. It never gives a model access to the catalog or pricing. */
+export class RoutedProvider extends AIProvider {
+  constructor(routes, { now = Date.now, cacheTtlMs = 300_000, cacheMax = 256, maxConcurrent = 2 } = {}) {
+    super();
+    this.routes = routes.map((route) => ({ ...route, times: [], day: -1, daily: 0, cooldownUntil: 0 }));
+    this.rules = new RulesProvider();
+    this.cache = new Map();
+    this.inFlight = new Map();
+    this.now = now;
+    this.cacheTtlMs = cacheTtlMs;
+    this.cacheMax = cacheMax;
+    this.maxConcurrent = maxConcurrent;
+  }
+
+  status() {
+    return { mode: 'router', configured: this.routes.length,
+      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model })) };
+  }
+
+  reserve(route) {
+    const now = this.now();
+    const day = Math.floor(now / 86_400_000);
+    if (route.day !== day) { route.day = day; route.daily = 0; }
+    route.times = route.times.filter((time) => time > now - 60_000);
+    if (route.cooldownUntil > now || route.daily >= route.rpd || route.times.length >= route.rpm) return false;
+    route.times.push(now);
+    route.daily++;
+    return true;
+  }
+
+  cacheRead(text) {
+    const entry = this.cache.get(text);
+    if (!entry || entry.expires <= this.now()) { this.cache.delete(text); return null; }
+    this.cache.delete(text);
+    this.cache.set(text, entry);
+    const value = clone(entry.spec);
+    value.source = cachedSource(value.source);
+    if (value.suggestionSource) value.suggestionSource = cachedSource(value.suggestionSource);
+    return value;
+  }
+
+  cacheWrite(text, spec) {
+    this.cache.delete(text);
+    this.cache.set(text, { expires: this.now() + this.cacheTtlMs, spec: clone(spec) });
+    while (this.cache.size > this.cacheMax) this.cache.delete(this.cache.keys().next().value);
+  }
+
+  async runGroup(entries) {
+    const resolved = new Map();
+    let pending = entries;
+    let attempts = 0;
+    for (const route of this.routes) {
+      if (!pending.length || attempts >= 2) break;
+      if (!this.reserve(route)) continue;
+      attempts++;
+      try {
+        const responses = await route.provider.extractMany(pending.map(({ text }) => ({ text })));
+        if (!Array.isArray(responses) || responses.length !== pending.length) throw new Error('Invalid provider batch');
+        const next = [];
+        pending.forEach((entry, index) => {
+          const spec = responses[index];
+          if (!spec || (entry.baseline.category && entry.baseline.category !== spec.category)) { next.push(entry); return; }
+          const source = externalSource(route.name, safeModel(spec.modelUsed, route.provider.model));
+          // Unknown product categories are suggestions, never silently accepted substitutions.
+          // Require a new explicit user category before making any procurement decision.
+          const verified = entry.baseline.category
+            ? { ...spec, source }
+            : { ...entry.baseline, source: 'rules-fallback', suggestedCategory: spec.category, suggestionSource: source };
+          this.cacheWrite(entry.text, verified);
+          resolved.set(entry.text, verified);
+        });
+        if (next.length === pending.length) route.cooldownUntil = this.now() + 10_000;
+        pending = next;
+      } catch (error) {
+        const status = error?.status;
+        const duration = status === 401 || status === 403 ? 900_000 :
+          status === 429 ? Math.min(86_400_000, Math.max(60_000, Number(error.retryAfterMs) || 0)) : 20_000;
+        route.cooldownUntil = this.now() + duration;
+      }
+    }
+    return resolved;
+  }
+
+  async extractMany(requests) {
+    if (!Array.isArray(requests) || requests.length > 24) throw new Error('Extraction supports at most 24 requests');
+    if (requests.some((r) => typeof r?.text !== 'string' || !r.text.trim() || r.text.length > 2000)) throw new Error('Each request must contain 1–2000 characters');
+    const baselines = await Promise.all(requests.map((r) => this.rules.extract(r)));
+    const resolved = new Map();
+    const missing = new Map();
+    requests.forEach((request, index) => {
+      const text = request.text;
+      if (resolved.has(text) || missing.has(text)) return;
+      const cached = this.cacheRead(text);
+      if (cached) resolved.set(text, cached);
+      else missing.set(text, { text, baseline: baselines[index] });
+    });
+    // One external batch per extraction attempt, at most two attempts total.
+    // Oversized/remaining items go to the deterministic parser, not a long request queue.
+    const group = [];
+    let chars = 0;
+    for (const entry of missing.values()) {
+      if (group.length >= 8 || chars + entry.text.length > 6000) break;
+      group.push(entry);
+      chars += entry.text.length;
+    }
+    if (group.length && this.routes.length) {
+      const key = JSON.stringify(group.map((r) => r.text));
+      let task = this.inFlight.get(key);
+      if (!task && this.inFlight.size < this.maxConcurrent) {
+        task = this.runGroup(group).finally(() => this.inFlight.delete(key));
+        this.inFlight.set(key, task);
+      }
+      if (task) for (const [text, spec] of await task) resolved.set(text, spec);
+    }
+    return requests.map((r, index) => resolved.has(r.text) ? clone(resolved.get(r.text)) :
+      { ...baselines[index], source: 'rules-fallback', providerError: this.routes.length ? 'external_unavailable_or_budget' : 'no_configured_provider' });
+  }
+
+  async extract(request) { return (await this.extractMany([request]))[0]; }
+
+  async suggestCategory(request) {
+    const spec = await this.extract(request);
+    return spec.suggestedCategory ? { category: spec.suggestedCategory, source: spec.suggestionSource } : null;
+  }
+}

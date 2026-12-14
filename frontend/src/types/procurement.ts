@@ -66,17 +66,19 @@ export type BasketQuote = {
   total_rub: number;
   explanation: string;
   source: 'mock' | 'api';
+  provider?: string;
   official_result?: OfficialAnswer;
 };
 
 export type ConversationItem = { request_id: string; text: string; quantity?: number; unit?: Unit };
 export type ConversationContext = { items: ConversationItem[]; pending_text: string; history: Array<{ role: 'user' | 'assistant'; content: string }> };
 
-export type AssistantResponse =
+export type AssistantResponse = (
   | { status: 'ready'; assistant_message: string; quote: BasketQuote; updated_needs: BasketNeed[]; context?: ConversationContext }
   | { status: 'clarification'; assistant_message: string; updated_needs: BasketNeed[]; context?: ConversationContext }
   | { status: 'no_match'; assistant_message: string; reason?: string; updated_needs: BasketNeed[]; context?: ConversationContext }
-  | { status: 'unsupported'; assistant_message: string; updated_needs: BasketNeed[]; context?: ConversationContext };
+  | { status: 'unsupported'; assistant_message: string; updated_needs: BasketNeed[]; context?: ConversationContext }
+) & { provider?: string };
 
 export type AssistantRequest = {
   message: string;

@@ -78,7 +78,7 @@ const server = createServer(async (req, res) => {
     const path = url.pathname.replace('/api/v1/', '');
     const generalRetry = rateLimit(req, 'general', 1);
     if (generalRetry !== null) { res.setHeader('retry-after', String(generalRetry)); return send(res, 429, { error: 'rate_limited', message: 'Too many requests; retry later.' }); }
-    if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', provider: process.env.AI_PROVIDER ?? 'rules' });
+    if (req.method === 'GET' && url.pathname === '/api/v1/health') return send(res, 200, { status: 'ok', provider: activeProvider.status?.().mode ?? process.env.AI_PROVIDER ?? 'rules', ...(typeof activeProvider.status === 'function' ? { ai: activeProvider.status() } : {}) });
     if (req.method === 'GET' && url.pathname === '/api/v1/catalog') return send(res, 200, { offers: getCatalog(activeCatalog) });
     if (req.method === 'GET' && url.pathname === '/api/v1/suppliers') return send(res, 200, { suppliers: getSuppliers(activeCatalog) });
     if (req.method !== 'POST' || !['quote','compare','basket/optimize','dialog/recalculate','conversation/turn','batch'].includes(path)) return send(res, 404, { error: 'not_found' });
