@@ -28,6 +28,7 @@ test('guest database history survives reload, registration preserves workspace, 
  const first=await (await page.request.get('/api/v1/account/session')).json();
  const another=await browser.newContext();try{
   const p=await another.newPage();await p.goto(page.url());await expect(p.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
+  const secondMenu=p.getByRole('button',{name:'Открыть меню'});if(await secondMenu.isVisible())await secondMenu.click();
   await p.getByRole('button',{name:'Личный кабинет'}).click();await p.getByLabel('Логин').fill('admin');await p.getByLabel('Пароль').fill('admin');await p.getByRole('button',{name:'Войти',exact:true}).click();await expect(p.getByRole('dialog').getByText('admin',{exact:true})).toBeVisible();
   const second=await(await p.request.get('/api/v1/account/session')).json();expect(second.user.id).not.toBe(first.user.id);
  }finally{await another.close();}

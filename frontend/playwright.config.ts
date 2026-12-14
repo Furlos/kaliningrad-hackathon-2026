@@ -22,6 +22,6 @@ export default defineConfig({
   ],
   webServer: remoteTarget ? undefined : {
     command:'npm start',cwd:'..',url:'http://127.0.0.1:4173/api/v1/health',reuseExistingServer:!process.env.CI,timeout:60000,
-    env:{HOST:'127.0.0.1',PORT:'4173',AI_PROVIDER:'rules',AUTH_SQLITE_PATH:':memory:',DEMO_ACCOUNT:'1',PUBLIC_ORIGIN:'http://127.0.0.1:4173'}
+    env:{HOST:'127.0.0.1',PORT:'4173',AI_PROVIDER:'rules',AUTH_SQLITE_PATH:':memory:',GENERAL_RATE_LIMIT_PER_MINUTE:'1200',GENERAL_GLOBAL_RATE_LIMIT_PER_MINUTE:'2400',AI_RATE_LIMIT_PER_MINUTE:'400',AI_GLOBAL_RATE_LIMIT_PER_MINUTE:'800',DEMO_ACCOUNT:'1',PUBLIC_ORIGIN:'http://127.0.0.1:4173'}
   },
 });
