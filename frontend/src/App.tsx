@@ -323,6 +323,10 @@ function App() {
     } catch (e) { setImportError(controller.signal.aborted ? 'Импорт отменён. Таблица сохранена.' : e instanceof Error ? e.message : 'Ошибка пакетной обработки.'); }
     finally { if (importController.current === controller) {importController.current=null;setImporting(false);} }
   }
+  function exportDiagnosticBatch() {
+    if (!batchAnswers) return;
+    download('autosnab-benchmark-report.json',JSON.stringify({requests:importRows.map(({request_id,text})=>({request_id,text})),...batchAnswers},null,2),'application/json');
+  }
   function exportBatch() {
     if (!batchAnswers || batchAnswers.unsupported_ids.length) return;
     const official = batchAnswers.answers.map(({request_id,status,offer_id,packs,quantity,unit,total_rub}) => ({request_id,status,offer_id,packs,quantity,unit,total_rub}));
@@ -379,7 +383,7 @@ function App() {
               {importRows.slice(currentImportPage*importPageSize,(currentImportPage+1)*importPageSize).map((row, i) => {const index=currentImportPage*importPageSize+i;return <tr key={row.request_id+'-'+index}><td>{row.request_id}</td><td><input disabled={importing} value={row.text} onChange={(e)=>{setBatchAnswers(null);setImportError('');setImportProgress(0);setImportRows(rows=>rows.map((r,j)=>j===index?{...r,text:e.target.value,valid:Boolean(e.target.value.trim()),issue:e.target.value.trim()?'':'Не указан текст товара'}:r));}}/></td><td className={row.valid?'valid-text':'invalid-text'}>{row.valid?'Готово':row.issue}</td><td><button className="text-button danger" disabled={importing} onClick={()=>{setBatchAnswers(null);setImportError('');setImportProgress(0);setImportRows(r=>r.filter((_,j)=>j!==index));}} type="button">Удалить</button></td></tr>;})}
             </tbody></table></div>
           </>}
-          {batchAnswers && <div className="batch-results"><div className="section-title"><h2>Ответ пакетного API</h2><button className="button button-secondary" onClick={exportBatch} disabled={batchAnswers.unsupported_ids.length>0 || importing} type="button">Экспорт конкурсного JSON</button></div>
+          {batchAnswers && <div className="batch-results"><div className="section-title"><h2>Ответ пакетного API</h2><div className="footer-actions"><button className="button button-secondary" onClick={exportDiagnosticBatch} disabled={importing} type="button">Отчёт тестирования JSON</button><button className="button button-secondary" onClick={exportBatch} disabled={batchAnswers.unsupported_ids.length>0 || importing} type="button">Экспорт конкурсного JSON</button></div></div>
             <p>{batchAnswers.source==='mock'?'Подготовленные ответы mock API':'Ответ backend API'}{batchAnswers.provider==='rules'?' · Правила (без LLM)':''} · {batchAnswers.answers.length} строк</p>
             <div className="import-summary"><span>Точно: <b>{batchAnswers.answers.filter(a=>a.status==='exact').length}</b></span><span>Аналоги: <b>{batchAnswers.answers.filter(a=>a.status==='analog').length}</b></span><span>Нет предложения: <b>{batchAnswers.answers.filter(a=>a.status==='no_match').length}</b></span><span>Ошибки: <b>{batchAnswers.unsupported_ids.length}</b></span></div>
             {batchAnswers.provenance && <div className="import-summary"><span>LLM: <b>{batchAnswers.provenance.filter(p=>p.source.startsWith('llm:')).length}</b></span><span>Кэш LLM: <b>{batchAnswers.provenance.filter(p=>p.source.startsWith('llm-cache:')).length}</b></span><span>Резерв / правила: <b>{batchAnswers.provenance.filter(p=>!p.source.startsWith('llm:')&&!p.source.startsWith('llm-cache:')).length}</b></span></div>}

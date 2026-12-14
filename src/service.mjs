@@ -204,7 +204,12 @@ export async function semanticBatch(requests,catalog,provider){
  for(let i=0;i<requests.length;i++){
   const r=requests[i],spec=specs[i];
   const source=spec?.source??'unresolved';
-  provenance.push({request_id:r.request_id,source});
+  provenance.push({request_id:r.request_id,source,...(spec?{
+    category:spec.category,quantity:fromMicros(spec.quantityMicros),unit:spec.unit,attributes:spec.attributes,
+    negativeAttributes:spec.negativeAttributes,allowedSubstitutions:spec.allowedSubstitutions,
+    pack:spec.packConstraint?{quantity:fromMicros(spec.packConstraint.quantityMicros),unit:spec.packConstraint.unit}:null,
+    unresolvedConstraints:spec.unresolvedConstraints,invalidQuantity:Boolean(spec.invalidQuantity)
+  }:{})});
   if(!spec||spec.invalidQuantity||!spec.quantityMicros||spec.quantityMicros<=0n){errors.push({request_id:r.request_id,message:'Не удалось определить количество.'});continue;}
   answers.push(makeResult(r.request_id,spec,chooseOffer(spec,catalog)));
  }

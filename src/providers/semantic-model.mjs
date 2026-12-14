@@ -49,6 +49,14 @@ export function validateSemanticResponse(raw,request,source){
   // restrictive requirements/exclusions, never as new substitution permission.
   if(quoteObs.some(o=>o.key===fact.key)&&!quoteObs.some(o=>o.key===fact.key&&eq(o.value,value)))throw Error('Fact conflicts with quoted evidence');
   const same=obs.filter(o=>o.key===fact.key&&eq(o.value,value));
+  // Novel paraphrases can be recognized by the model, but must be anchored
+  // in the actual clause; a completely unrelated quote cannot authorize a fact.
+  if(!same.length&&!quoteObs.some(o=>o.key===fact.key&&eq(o.value,value))){
+   const q=norm(fact.evidence);
+   const lexical=extractRequestSemantics(raw.category+' '+fact.evidence);
+   const grounded=lexical.attributes[fact.key]===value||(lexical.negativeAttributes[fact.key]??[]).includes(value);
+   if(!grounded||q.length<3)throw Error('Fact has insufficient independent evidence');
+  }
   if(same.length&&!same.some(o=>o.mode===fact.mode))throw Error('Fact polarity conflicts with source');
   if(fact.mode==='allow'){
    if(!['shape','state'].includes(fact.key)||!(local.allowedSubstitutions[fact.key]??[]).includes(value))throw Error('Replacement is not explicitly authorized');

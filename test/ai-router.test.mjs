@@ -180,3 +180,28 @@ test('Cloudflare full extraction understands spoken quantities and preserves exp
  assert.equal(spec.attributes.cut,'breast');
  assert.deepEqual(spec.negativeAttributes.cut,['thigh']);
 });
+
+test('semantic batch distinguishes actual LLM, fallback and malformed quantity',async t=>{
+ const old=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:{items:[
+  full('Молоко',12,'l','молока','12 л',[{key:'fatPercent',value:'3.2',mode:'require',evidence:'3,2%'}]),
+  full('Курица',1,'kg','грудка','1 кг',[]),
+  full('Масло сливочное',3,'kg','масло','3 кг',[])
+ ]}}}),{status:200});
+ t.after(()=>globalThis.fetch=old);
+ const router=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+ const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+ const {semanticBatch}=await import('../src/service.mjs');
+ const result=await semanticBatch([{request_id:'a',text:milk.text},{request_id:'b',text:'1 кг грудка, без заморозки'},{request_id:'c',text:'масло без количества'}],catalog,router);
+ assert.equal(result.answers.length,2);
+ assert.equal(result.errors[0].request_id,'c');
+ assert.match(result.provenance[0].source,/^llm:cloudflare:/);
+ assert.equal(result.provenance[2].source,'rules-fallback');
+});
+test('chat preserves a semicolon introducing an exclusion instead of treating it as another line',async()=>{
+ const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
+ const result=await conversationTurn({message:'5 кг сливочного масла 82,5%; спред не нужен'},catalog,new RulesProvider());
+ assert.equal(result.status,'updated');
+ assert.equal(result.context.items.length,1);
+ assert.ok(['P022','P023','P021'].includes(result.basket.lines[0].offer_id));
+});

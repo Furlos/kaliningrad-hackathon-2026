@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { detectCategory } from './products.mjs';
+import { detectCategory, extractRequestSemantics } from './products.mjs';
 import { parseQuantity } from './units.mjs';
 import { fromMicros } from './catalog.mjs';
 import { optimizeBasket } from './service.mjs';
 
 const validItem = (item) => item && typeof item.request_id === 'string' && item.request_id.trim().length > 0 && item.request_id.length <= 128 && typeof item.text === 'string';
-function isCompleteNeed(text) { return Boolean(parseQuantity(text) && detectCategory(text)); }
+function isCompleteNeed(text) { return Boolean(parseQuantity(text) && extractRequestSemantics(text).category); }
 
 function splitCompound(text) {
-  const separators = [...text.matchAll(/\s+(?:и|а\s+также|плюс)\s+|,\s+/giu)];
+  const separators = [...text.matchAll(/\s+(?:и|а\s+также|плюс)\s+|[,;]\s+|\n+/giu)];
   for (const match of separators) {
     const left = text.slice(0, match.index).trim();
     const right = text.slice(match.index + match[0].length).trim();
@@ -21,7 +21,7 @@ export function splitNaturalLanguageNeeds(message) {
   if (typeof message !== 'string' || !message.trim()) throw new Error('message must be a non-empty string');
   if (message.length > 2000) throw new Error('message exceeds 2000 characters');
   const normalizedMessage = message.replace(/(?<![\p{L}\p{N}.,])(\d+(?:[.,]\d+)?)\s+(?=(?:курин(?:ое|ые|ых)?\s+)?яиц)/giu, '$1 шт ');
-  return normalizedMessage.split(/[\n;]+/u).flatMap((part) => splitCompound(part.replace(/^\s*(?:[-*•]|\d+[.)])\s*/u, '').trim())).filter(Boolean);
+  return splitCompound(normalizedMessage.replace(/(?:^|\n)\s*(?:[-*•]|\d+[.)])\s*/gu,' ').trim()).filter(Boolean);
 }
 
 function validateContext(context) {
