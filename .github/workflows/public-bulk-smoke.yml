@@ -1,0 +1,78 @@
+name: Public bulk import smoke
+on:
+  push:
+    branches: [qa-bulk-live-9b41eb4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-bulk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate deployed bulk endpoint without using LLM quota
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, time, collections
+          base='https://autosnab-ai-cloudflare-test.onrender.com/api/v1'
+          origin='https://autosnab-ai-preview.onrender.com'
+          cases=[
+            ('масло сливочноле 82 5 10 кг пачками 180 грам','no_match',None,None),
+            ('масло сливочное 82 5 5 кг в пачках по 180 г','exact','P021',5292),
+            ('750 г сливочного масла 82,5%','exact','P022',920),
+            ('12 л молока 3,2% пастеризованного','exact','P012',1056),
+            ('Молоко 2,5% пастеризованное, 14 л','exact','P014',1148),
+            ('Молоко коровье безлактозное 3,2% 2 л','no_match',None,None),
+            ('Сливки молочные 33%, 1500 мл, упаковками по 500 мл','exact','P073',720),
+            ('Сливки молочные 20% 5 л','exact','P074',1450),
+            ('Мука пшеничная в/с, 22 кг','exact','P033',1350),
+            ('Мука пшеничная первый сорт 12 кг пачками по 5 кг','exact','P034',735),
+            ('Мука ржаная 7 кг','exact','P035',580),
+            ('Яйца куриные С1, 45 шт','exact','P041',550),
+            ('Яйцо куриное C0 33 шт в упаковках по 10 шт','exact','P044',520),
+            ('Яйца перепелиные 51 штук','exact','P045',360),
+            ('Помидоры сливка свежие 35 кг, можно круглые','analog','P053',4830),
+            ('Томаты черри свежие 1250 г в пачках по 250 г','exact','P054',495),
+            ('Томаты резаные консервированные 6 кг','exact','P055',930),
+            ('Филе куриной грудки охлажденное 25 кг, можно замороженное','analog','P063',7500),
+            ('Филе грудки куриное охлажденное 50 кг, не замороженное','no_match',None,None),
+            ('Нужно 10 кило куриного филе бедра охлажденного','exact','P064',3100),
+            ('Моцарелла для пиццы 3500 г','exact','P082',2560),
+            ('Моцарелла в рассоле 625 г, пачками по 125 г','exact','P083',600),
+            ('Масло подсолнечное нерафинированное 15 л, по 5 л','exact','P094',1590),
+            ('Рис длиннозерный 17 кг','exact','P104',1880),
+          ]
+          def call(path, rows=None, timeout=30):
+              data=None if rows is None else json.dumps(rows,ensure_ascii=False).encode()
+              req=urllib.request.Request(base+path,data=data,headers={'Content-Type':'application/json','Origin':origin})
+              with urllib.request.urlopen(req,timeout=timeout) as res:
+                  assert res.headers.get('Access-Control-Allow-Origin')==origin
+                  return json.load(res)
+          health=call('/health',timeout=90)
+          print('Health before:',json.dumps(health,ensure_ascii=False),flush=True)
+          started=time.monotonic()
+          counts=collections.Counter()
+          for offset in range(0,12000,500):
+              rows=[{'request_id':f'public-{i:05d}','text':cases[i%24][0]} for i in range(offset,offset+500)]
+              try:
+                  result=call('/batch/bulk',rows)
+              except urllib.error.HTTPError as e:
+                  if e.code!=429: raise
+                  retry=int(e.headers.get('Retry-After','2'))
+                  assert 0<retry<=60
+                  time.sleep(retry+1)
+                  result=call('/batch/bulk',rows)
+              assert result['provider']=='rules'
+              assert not result['errors']
+              assert len(result['answers'])==500
+              for i,a in enumerate(result['answers'],offset):
+                  expected=cases[i%24][1:]
+                  actual=(a['status'],a['offer_id'],a['total_rub'])
+                  assert a['request_id']==f'public-{i:05d}'
+                  assert actual==expected,(i,actual,expected)
+                  counts[a['status']]+=1
+              print(f'Validated {offset+500}/12000',flush=True)
+          print('PUBLIC BULK PASS',dict(counts),'elapsed_s',round(time.monotonic()-started,2),flush=True)
+          assert sum(counts.values())==12000
+          print('Health after:',json.dumps(call('/health'),ensure_ascii=False),flush=True)
+          PY
