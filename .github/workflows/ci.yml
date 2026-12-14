@@ -21,6 +21,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm test
+      - name: Measure blind semantic regression
+        run: node scripts/benchmark-blind-100.mjs
       - name: Require official score 60/60
         run: |
           node src/cli.mjs materials/examples.json /tmp/submission.json
