@@ -13,7 +13,14 @@ export const initialApiConfig: ApiConfig = {
 export function readApiConfig(): ApiConfig {
   try {
     const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? '{}') as Partial<ApiConfig>;
-    return { ...initialApiConfig, ...stored, mode: import.meta.env.VITE_API_MODE === 'mock' ? 'mock' : 'http' };
+    const config = { ...initialApiConfig, ...stored, mode: initialApiConfig.mode };
+    // A cached localhost HTTP URL must not break the published HTTPS demo.
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+      try {
+        if (new URL(config.baseUrl, window.location.href).protocol !== 'https:') config.baseUrl = initialApiConfig.baseUrl;
+      } catch { config.baseUrl = initialApiConfig.baseUrl; }
+    }
+    return config;
   }
   catch { return initialApiConfig; }
 }

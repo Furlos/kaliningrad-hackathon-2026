@@ -1,10 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import * as XLSX from 'xlsx';
+import { readFile } from 'node:fs/promises';
 
 async function openApp(page: Page) {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Рабочая область закупки' })).toBeVisible();
   await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
+}
+
+async function navigate(page: Page, section: string) {
+  const closeAssistant = page.getByRole('button', { name: 'Закрыть помощника' });
+  if (await closeAssistant.isVisible()) await closeAssistant.click();
+  const menu = page.getByRole('button', { name: 'Открыть меню' });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: section, exact: true }).click();
+  await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
 }
 
 async function ask(page: Page, text: string, keepAssistantOpen = false) {
@@ -30,7 +40,9 @@ test('русский контрольный запрос, предложение
   await page.getByRole('button', { name: 'Экспорт CSV' }).click();
   expect((await csvDownload).suggestedFilename()).toBe('autosnab-zakupka.csv');
   await page.getByRole('button', { name: 'Сравнить' }).click();
-  await expect(page.getByRole('dialog', { name: 'Сравнение допустимых предложений' })).toBeVisible();
+  const comparison = page.getByRole('dialog', { name: 'Сравнение допустимых предложений' });
+  await expect(comparison).toBeVisible();
+  await expect(comparison.getByText(/P022/).first()).toBeVisible();
 });
 
 test('полная корзина, контекстное уточнение количества и сохранение истории', async ({ page }) => {
@@ -42,9 +54,9 @@ test('полная корзина, контекстное уточнение к�
   await ask(page, 'измени количество яиц до 90 шт');
   await expect(page.getByText(/излишек 0 шт/)).toBeVisible();
   await expect(page.getByText(/12 л/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'История' }).click();
+  await navigate(page, 'История');
   await expect(page.getByText('1 980 ₽', { exact: false }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Аналитика' }).click();
+  await navigate(page, 'Аналитика');
   await expect(page.getByText('Расходы по поставщикам')).toBeVisible();
 });
 
@@ -60,18 +72,24 @@ test('rejects partial basket when stock is insufficient and recovers on a follow
 
 test('catalog, suppliers, import CSV/XLSX and official JSON export', async ({ page }) => {
   await openApp(page);
-  await page.getByRole('button', { name: 'Каталог' }).click();
-  await expect(page.getByText('Официальный синтетический каталог предложений.')).toBeVisible();
-  await page.getByRole('button', { name: 'Поставщики' }).click();
-  await expect(page.getByText('Тарифы и наличие по пяти поставщикам.')).toBeVisible();
-  await page.getByRole('button', { name: 'Импорт' }).click();
-  await page.locator('input[type=file]').setInputFiles({ name: 'needs.csv', mimeType: 'text/csv', buffer: Buffer.from('text\n1 кг сливочного масла 82,5%') });
+  await navigate(page, 'Каталог');
+  await page.getByRole('textbox', { name: 'Поиск по каталогу' }).fill('P022');
+  await expect(page.locator('.catalog-row').filter({ hasText: 'P022' })).toBeVisible();
+  await navigate(page, 'Поставщики');
+  await expect(page.locator('.supplier-card')).toHaveCount(5);
+  await expect(page.locator('.supplier-card').filter({ hasText: 'S3' })).toContainText('1 000 ₽');
+  await navigate(page, 'Импорт');
+  await page.locator('input[type=file]').setInputFiles({ name: 'needs.csv', mimeType: 'text/csv', buffer: Buffer.from('text\n"1 кг сливочного масла 82,5%"') });
   await expect(page.getByRole('heading', { name: /Предварительный просмотр/ })).toBeVisible();
   await page.getByRole('button', { name: 'Отправить на расчёт' }).click();
   await expect(page.getByRole('heading', { name: 'Ответ пакетного API' })).toBeVisible();
   const jsonDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Экспорт конкурсного JSON' }).click();
-  expect((await jsonDownload).suggestedFilename()).toBe('autosnab-submission.json');
+  const downloaded = await jsonDownload;
+  expect(downloaded.suggestedFilename()).toBe('autosnab-submission.json');
+  const answers = JSON.parse(await readFile(await downloaded.path(), 'utf8'));
+  expect(answers).toHaveLength(1);
+  expect(answers[0]).toMatchObject({ status: 'exact', offer_id: 'P022', packs: 1, total_rub: 920 });
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['text'], ['1 л пастеризованного молока 3,2%']]), 'Закупка');
@@ -79,9 +97,10 @@ test('catalog, suppliers, import CSV/XLSX and official JSON export', async ({ pa
   await page.locator('input[type=file]').setInputFiles({ name: 'needs.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
   await expect(page.getByRole('heading', { name: /Предварительный просмотр/ })).toBeVisible();
   const pasted = page.getByRole('textbox', { name: /Или вставьте табличный текст/ });
-  await pasted.fill('Товар\tКоличество\tЕдиница\n1 кг сливочного масла 82,5%\t1\tкг');
-  await pasted.press('Tab');
-  await expect(page.getByRole('heading', { name: /Предварительный просмотр/ })).toBeVisible();
+  await expect(page.locator('.import-table input').first()).toHaveValue('1 л пастеризованного молока 3,2%');
+  await pasted.fill('Товар\tКоличество\tЕдиница\nСливочное масло 82,5%\t1\tкг');
+  await page.getByRole('button', { name: 'Подготовить строки' }).click();
+  await expect(page.locator('.import-table input').first()).toHaveValue('Сливочное масло 82,5% 1 кг');
 });
 
 test('mobile navigation and layout remain usable', async ({ page }, info) => {

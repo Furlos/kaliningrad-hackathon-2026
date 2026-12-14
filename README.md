@@ -1,70 +1,50 @@
-# АвтоСнаб AI
+[![АвтоСнаб AI — Закупки без рутины](docs/media/hero.svg)](https://github.com/Furlos/kaliningrad-hackathon-2026/tree/integration)
 
-Приложение состоит из React/Vite frontend и Node.js backend. Backend использует официальный каталог и детерминированные правила по умолчанию; подключение внешней OpenAI-compatible модели настраивается только на сервере. Эталонные ответы используются оценщиком и тестами, но не рабочим алгоритмом.
+**Ресторанная закупка, которая начинается с обычного сообщения.**  
+От потребности кухни до рассчитанного заказа — без ручного перебора прайсов.
 
-## Запуск локально
+[**Открыть тестовое приложение →**](https://quiet-comet-99e90332.space.sea-ailab.ru/)　·　[Техническая документация](TECHNICAL.md)
 
-Требуются Node.js 24+ и Python 3.9+ (только для официального оценщика). Backend не имеет npm-зависимостей; frontend зависимости устанавливаются из lock-файла.
+| **60/60** | **50** | **5** |
+| :---: | :---: | :---: |
+| открытая проверка | предложений | поставщиков |
 
-Terminal 1 — backend:
+## От заявки до заказа
 
-```bash
-cp .env.example .env
-npm start
+![Три шага от заявки до заказа](docs/media/journey.svg)
+
+> Нужно 12 л пастеризованного молока 3,2% и 45 куриных яиц С1.
+
+| Позиция | Предложение | Стоимость |
+|---|---|---:|
+| Молоко | P011 · 12 × 1 л | 1 140 ₽ |
+| Яйца | P043 · 1 × 90 шт. | 840 ₽ |
+| **Вся корзина S3** | **Доставка 0 ₽** | **1 980 ₽** |
+
+Потребность покрыта. Излишек — 45 яиц. Если пользователь уточняет «давай 90 яиц вместо 45», цена сохраняется, а излишек исчезает.
+
+## 20 секунд о продукте
+
+![Анимированное вступление АвтоСнаб AI](docs/media/intro.svg)
+
+*Векторная адаптация вступительного ролика без звука. Схематичная демонстрация контрольного сценария, не запись живого API.*
+
+## ИИ понимает. Алгоритм считает.
+
+```mermaid
+flowchart LR
+    A["Заявка"] --> B["Извлечение потребности"]
+    B --> C["Проверка каталога"]
+    C --> D["Точный расчёт"]
+    D --> E["Заказ + объяснение"]
 ```
 
-Windows PowerShell:
+LLM-адаптер предназначен для понимания запроса. Детерминированное ядро отвечает за цены, фасовки, остатки и оптимальный допустимый заказ. RulesProvider работает без сети; внешний инференс ещё не подтверждён.
 
-```powershell
-Copy-Item .env.example .env
-npm start
-```
+| **127/127** | **21/21** | **CI: сборка и ядро ✓** |
+| :---: | :---: | :---: |
+| backend и оптимизатор | frontend и HTTP-интеграция | [Результаты GitHub Actions](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49363631045) |
 
-Terminal 2 — frontend:
+[Техническая документация](TECHNICAL.md) · [API](API.md) · [Развёртывание](DEPLOYMENT.md) · [Space](SPACE.md) · [Браузерный QA](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49363630961)
 
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Откройте URL Vite из терминала (обычно `http://localhost:5173`). Для HTTP-запросов backend разрешите точный frontend origin через `CORS_ORIGIN` в `.env`, например `http://localhost:5173,http://127.0.0.1:5173`. Frontend по умолчанию вызывает `http://127.0.0.1:8787/api/v1`; если backend работает на другом адресе, задайте `VITE_API_BASE_URL` до `npm run dev` или измените адрес в настройках приложения.
-
-## Проверки
-
-```bash
-npm test
-node src/cli.mjs materials/examples.json /tmp/submission.json
-python3 materials/evaluate.py materials/example_answers.json /tmp/submission.json
-cd frontend
-npm ci
-npm run build
-npm test
-```
-
-`frontend/npm test` включает интеграционные проверки, поднимающие backend в процессе теста и вызывающие его через настоящий HTTP адаптер. GitHub Actions повторяет backend/optimizer тесты, production build frontend, TypeScript, frontend tests и требует официальный результат 60/60.
-
-## Функции и ограничения
-
-Рабочий backend поддерживает одиночные запросы и пересчёт, контекстный диалог, несколько позиций, сравнение предложений, каталог/поставщиков, полный расчёт корзины с остатками, MOQ и доставкой, а также официальный batch. Frontend добавляет импорт таблиц/CSV/XLSX/JSON и вставленного текста, CSV и JSON экспорт, локальные историю и аналитику, отмену запросов и responsive layout.
-
-Внешняя нейросеть необязательна: `AI_PROVIDER=rules` использует локальные правила без ключа. `openai-compatible` вызывает настроенный серверный endpoint; `auto` сообщает о реальном переходе на RulesProvider при сбое. Нет автоматического перехода frontend на mock. Mock остаётся только явно выбранным demo-режимом; в нём используются заранее подготовленные ответы. Экран входа и регистрации — демонстрационный, аккаунтов на сервере нет; история хранится в localStorage текущего браузера.
-
-## Production deployment
-
-Соберите frontend с HTTPS API URL:
-
-```bash
-cd frontend
-VITE_API_MODE=http VITE_API_BASE_URL=https://api.example.org/api/v1 npm run build
-```
-
-Разместите содержимое `frontend/dist/` как статический сайт в Space. Настройте backend отдельно как Node.js web service с `HOST=0.0.0.0`, `PORT` от платформы и `CORS_ORIGIN` равным точному HTTPS-origin сайта. Backend должен быть доступен только по HTTPS через хостинг или TLS reverse proxy. Для бесплатного пробного backend см. [DEPLOYMENT.md](DEPLOYMENT.md); шаги публикации frontend в Space — в [SPACE.md](SPACE.md). В браузерную сборку нельзя помещать `OPENAI_API_KEY` или другие секреты.
-
-## Структура
-
-- `frontend/` — интерфейс, HTTP/mock adapters и frontend tests.
-- `src/` — API server, conversation, parsing, providers и procurement service.
-- `modules/basket-optimizer/` — минимизация полной корзины с проверкой остатков, MOQ и доставки.
-- `materials/` — официальный неизменённый каталог, запросы и эталонный оценщик.
-- `test/` — backend regression and API tests.
+*Контрольные примеры и синтетический каталог организаторов. 60/60 — результат открытого набора, не итог конкурса. Публичный сайт — контрольная версия 7b60efd с RulesProvider. Приведённые результаты CI относятся к e59e2a8; последний E2E-прогон не полностью прошёл, исправления проверяются отдельно. Внешний LLM пока не подтверждён.*

@@ -53,6 +53,7 @@ function App() {
   const [config, setConfig] = useState<ApiConfig>(() => readApiConfig());
   const api = useMemo(() => createApi(config), [config]);
   const [health, setHealth] = useState('');
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [mode, setMode] = useState<'single' | 'basket'>('basket');
   const [quote, setQuote] = useState<BasketQuote | null>(null);
   const [needs, setNeeds] = useState<BasketNeed[]>([]);
@@ -99,12 +100,40 @@ function App() {
   useEffect(() => { saveHistory(history); }, [history]);
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [chat, loading]);
   useEffect(() => {
-    const controller = new AbortController(); setCatalogError(''); setCatalogLoading(true);
-    Promise.all([api.catalog({}, controller.signal), api.suppliers(controller.signal), api.health(controller.signal)])
-      .then(([offers, shops, h]) => { setCatalog(offers); setSuppliers(shops); setHealth(`${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); })
-      .catch((e: unknown) => { if (!controller.signal.aborted) { setCatalogError(e instanceof Error ? e.message : 'Не удалось загрузить каталог.'); setHealth('нет связи'); setCatalogLoading(false); } });
+    const controller = new AbortController(); setCatalogError(''); setCatalogLoading(true); setHealth('подключение');
+    // Read-only startup checks may be retried while a free-tier service wakes up.
+    // Never automatically replay a conversational POST.
+    async function connect() {
+      let lastError: unknown;
+      for (let attempt = 0; attempt < 6 && !controller.signal.aborted; attempt++) {
+        const timeout = new AbortController();
+        const abortAttempt = () => timeout.abort();
+        controller.signal.addEventListener('abort', abortAttempt, { once: true });
+        const timer = setTimeout(abortAttempt, 12_000);
+        try {
+          const h = await api.health(timeout.signal);
+          const offers = await api.catalog({}, timeout.signal);
+          const shops = await api.suppliers(timeout.signal);
+          if (controller.signal.aborted) return;
+          setCatalog(offers); setSuppliers(shops); setHealth(`${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); return;
+        } catch (e) {
+          lastError = e;
+          if (controller.signal.aborted) return;
+          setHealth('запуск backend…');
+        } finally {
+          clearTimeout(timer);
+          controller.signal.removeEventListener('abort', abortAttempt);
+        }
+        if (attempt < 5) await new Promise<void>((resolve) => setTimeout(resolve, 2000));
+      }
+      if (!controller.signal.aborted) {
+        setCatalogError(lastError instanceof Error ? lastError.message : 'Не удалось загрузить каталог.');
+        setHealth('нет связи'); setCatalogLoading(false);
+      }
+    }
+    void connect();
     return () => controller.abort();
-  }, [api, config.mode]);
+  }, [api, config.mode, connectionAttempt]);
 
   const shownOffers = useMemo(() => catalog.filter((offer) => {
     const q = search.toLocaleLowerCase('ru').trim();
@@ -142,6 +171,7 @@ function App() {
     setChat((h) => [...h, { role: 'user', text }]);
     try {
       const response: AssistantResponse = await api.chat({ message: text, mode, conversation_id: `web-${Date.now()}`, current_needs: needs, current_quote: quote ?? undefined, context }, controller.signal);
+      if (controller.signal.aborted || activeRequest.current !== controller) return;
       if (response.context) setConversationContext(response.context);
       setNeeds(response.updated_needs);
       setChat((h) => [...h, { role: 'assistant', text: response.assistant_message, tone: response.status === 'ready' ? 'success' : undefined }]);
@@ -154,7 +184,7 @@ function App() {
     } catch (e) {
       if (controller.signal.aborted) return;
       const msg = e instanceof Error ? e.message : 'Ошибка API'; setError(msg); setChat((h) => [...h, { role: 'assistant', text: msg, tone: 'error' }]);
-    } finally { if (activeRequest.current === controller) activeRequest.current = null; setLoading(false); }
+    } finally { if (activeRequest.current === controller) { activeRequest.current = null; setLoading(false); } }
   }
   function onComposerKey(e: KeyboardEvent<HTMLTextAreaElement>) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }
   async function calculateBasket(list: BasketNeed[]) {
@@ -163,11 +193,12 @@ function App() {
     try {
       const reqs = list.map((n) => ({ request_id: n.need_id, text: n.original_text ?? n.product, quantity: n.quantity, unit: n.unit }));
       const result = await api.optimizeBasket(reqs, controller.signal);
+      if (controller.signal.aborted || activeRequest.current !== controller) return;
       if (result.status === 'no_feasible_basket') { setQuote(null); setError(`Полную корзину собрать нельзя: ${result.reason} (${result.uncovered_need_ids.join(', ')}).`); setChat((h) => [...h, { role: 'assistant', text: 'Не удалось собрать полный заказ. Частичная корзина не показана.', tone: 'error' }]); return; }
-      const normalized = await api.basketQuote(result, reqs, controller.signal); setQuote(normalized); setNeeds(list);
+      const normalized = await api.basketQuote(result, reqs, controller.signal); if (controller.signal.aborted || activeRequest.current !== controller) return; setQuote(normalized); setNeeds(list);
       addHistory(normalized, list.map((n) => n.product).slice(0, 2).join(', '), list.map((n) => n.original_text ?? n.product).join('; '), list);
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Ошибка расчёта корзины.'); }
-    finally { setLoading(false); activeRequest.current = null; }
+    finally { if (activeRequest.current === controller) { setLoading(false); activeRequest.current = null; } }
   }
   function saveDraft() {
     const text = draftText.trim(); const q = Number(draftQty);
@@ -193,22 +224,23 @@ function App() {
     try {
       const response = await api.recalculate({ request_id: line.need.need_id, text: line.need.original_text ?? line.need.product,
         quantity, unit }, controller.signal);
+      if (controller.signal.aborted || activeRequest.current !== controller) return;
       if (response.status === 'no_match') { setQuote(null); setError(response.explanation ?? 'После изменения количества нет полного предложения.'); return; }
-      const offers = await api.catalog({}, controller.signal); const offer = offers.find((o) => o.offer_id === response.offer_id);
+      const offers = await api.catalog({}, controller.signal); if (controller.signal.aborted || activeRequest.current !== controller) return; const offer = offers.find((o) => o.offer_id === response.offer_id);
       if (!offer || response.packs === null || response.quantity === null || response.total_rub === null) throw new Error('Ответ пересчёта содержит неизвестный offer_id или неполные данные.');
       const updatedNeed: BasketNeed = { ...line.need, quantity, unit, original_text: line.need.original_text };
       const updatedQuote: BasketQuote = { mode: 'single', lines: [{ need: updatedNeed, requested_quantity: quantity, requested_unit: unit,
-        offer, packs: response.packs, fulfilled_quantity: response.quantity, surplus_quantity: Math.max(0, response.quantity - quantity),
+        offer, packs: response.packs, fulfilled_quantity: response.quantity, surplus_quantity: Math.max(0, response.quantity - convertQuantity(quantity, unit, offer.base_unit)),
         goods_total_rub: response.total_rub, match_status: response.status }], suppliers: [{ supplier_id: offer.supplier_id,
         goods_total_rub: response.total_rub, min_order_rub: 0, delivery_rub: 0, min_order_met: true, shortfall_rub: 0 }],
         goods_total_rub: response.total_rub, delivery_total_rub: 0, total_rub: response.total_rub,
         explanation: response.explanation ?? 'Количество пересчитано backend API.', source: config.mode === 'mock' ? 'mock' : 'api' };
       setQuote(updatedQuote); setNeeds([updatedNeed]); addHistory(updatedQuote, line.need.product, `Изменено количество: ${quantity} ${unitNames[unit]}`, [updatedNeed]);
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Ошибка API.'); }
-    finally { activeRequest.current = null; setLoading(false); }
+    finally { if (activeRequest.current === controller) { activeRequest.current = null; setLoading(false); } }
   }
   function importFile(file?: File) {
-    if (!file) return; setImportError(''); setBatchAnswers(null);
+    if (!file) return; setImportError(''); setBatchAnswers(null); setImportRows([]);
     const reader = new FileReader(); reader.onload = async () => {
       try {
         if (file.name.toLowerCase().endsWith('.json')) {
@@ -218,7 +250,10 @@ function App() {
           setImportRows(jsonRows); if (!jsonRows.length) setImportError('JSON-массив пуст.'); return;
         }
         const XLSX = await import('xlsx');
-        const workbook = XLSX.read(reader.result, { type: 'array' }); const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
+        const workbook = file.name.toLowerCase().endsWith('.csv')
+          ? XLSX.read(new TextDecoder('utf-8', { fatal: true }).decode(reader.result as ArrayBuffer), { type: 'string', raw: true })
+          : XLSX.read(reader.result, { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[workbook.SheetNames[0]], { defval: '' });
         const parsed = rows.map((row, i) => {
           const norm = new Map(Object.entries(row).map(([k, v]) => [k.toLocaleLowerCase('ru').trim(), String(v).trim()]));
           const text = norm.get('text') ?? norm.get('текст') ?? norm.get('товар') ?? norm.get('наименование') ?? '';
@@ -239,8 +274,8 @@ function App() {
     const data = rows[0]?.[0]?.toLocaleLowerCase('ru').includes('товар') || rows[0]?.[0]?.toLowerCase().includes('text') ? rows.slice(1) : rows;
     setImportRows(data.filter((r) => r.some((c) => c.trim())).map((r, i) => {
       const content = r.map((c) => c.trim());
-      const value = content.filter(Boolean).join(' ');
       const quantity = content[1] ?? ''; const unit = content[2] ?? '';
+      const value = appendImportedQuantity(content[0] ?? '', quantity, unit);
       const validUnit = !unit || /^(kg|g|l|ml|pcs|кг|г|л|мл|шт|штук(а|и)?)$/i.test(unit);
       const issue = !value ? 'Не указан текст товара' : quantity && (!Number.isFinite(Number(quantity.replace(',', '.'))) || Number(quantity.replace(',', '.')) <= 0) ? 'Некорректное количество' : !validUnit ? `Некорректная единица: ${unit}` : quantity && !unit ? 'Не указана единица измерения' : '';
       return { request_id: `paste-${i + 1}`, text: value, valid: !issue, issue };
@@ -267,13 +302,13 @@ function App() {
       <div className="brand"><div className="brand-mark">А</div><span>АвтоСнаб.</span><button className="mobile-only icon-button" onClick={() => setMobileNav(false)} aria-label="Закрыть меню">×</button></div>
       <div className="workspace-switch"><span className="workspace-avatar">А</span><span className="workspace-copy"><b>АвтоСнаб AI</b><small>{config.mode === 'mock' ? 'Демо-пространство' : 'Backend API'}</small></span></div>
       <div className="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
-      <nav className="side-nav" aria-label="Разделы">{NAV.map((item, i) => <button key={item} type="button" className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => { setSection(item); setMobileNav(false); }}><span className="nav-number">0{i + 1}</span><span>{item}</span></button>)}</nav>
+      <nav className="side-nav" aria-label="Разделы">{NAV.map((item, i) => <button key={item} type="button" aria-label={item} aria-current={section === item ? 'page' : undefined} className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => { setSection(item); setMobileNav(false); }}><span className="nav-number">0{i + 1}</span><span>{item}</span></button>)}</nav>
       <div className="sidebar-bottom"><div className="sidebar-rule"/><button className="guest-profile" onClick={() => setProfileTab('profile')} type="button"><span className="guest-avatar">Г</span><span className="guest-copy"><b>Гость</b><small>Без регистрации</small></span><span>⚙</span></button></div>
     </aside>
     <main className="workspace">
-      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span><button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
+      <header className="topbar"><button className="mobile-only icon-button" onClick={() => setMobileNav(true)} aria-label="Открыть меню">☰</button><div className="breadcrumb"><span>АвтоСнаб AI</span><span className="crumb-sep">/</span><span>{section}</span></div><div className="topbar-right"><span className={`api-chip ${config.mode}`} title={config.baseUrl}>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend API'} · {health || 'подключение'}</span>{health === 'нет связи' && <button className="text-button" type="button" onClick={() => setConnectionAttempt((n) => n + 1)}>Подключить снова</button>}<button className="text-button" onClick={() => setProfileTab('settings')} type="button">Настройки</button></div></header>
       <div className="main-scroll"><div className="content-wrap">
-        <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {section === 'Закупки' ? 'ЗАКУПКИ РЕСТОРАНА' : 'РАБОЧАЯ ОБЛАСТЬ'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Опишите заказ обычным языком. Система подберёт предложения и посчитает полную стоимость.' : section === 'Каталог' ? 'Предложения, фасовки, цены и остатки из подключённого каталога.' : section === 'Поставщики' ? 'Условия минимального заказа и доставки из API.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетного расчёта.' : section === 'История' ? 'Заказы и черновики, сохранённые в этом браузере.' : section === 'Аналитика' ? 'Сводка строится только по сохранённым расчётам.' : 'Как работает подбор и где посмотреть материалы проекта.'}</p></div>{section !== 'О продукте' && <button className="button button-secondary new-request" onClick={() => { setSection('Закупки'); setQuote(null); setNeeds([]); setConversationContext({ items: [], pending_text: '', history: [] }); setMessage(''); setLastMessage(''); setError(''); setChat((h) => [...h, { role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} type="button">＋ Новая заявка</button>}</div>
+        <div className="page-heading"><div><div className="eyebrow">АВТОСНАБ AI · {section === 'Закупки' ? 'ЗАКУПКИ РЕСТОРАНА' : 'РАБОЧАЯ ОБЛАСТЬ'}</div><h1>{section === 'Закупки' ? 'Рабочая область закупки' : section}</h1><p>{section === 'Закупки' ? 'Опишите заказ обычным языком. Система подберёт предложения и посчитает полную стоимость.' : section === 'Каталог' ? 'Предложения, фасовки, цены и остатки из подключённого каталога.' : section === 'Поставщики' ? 'Условия минимального заказа и доставки из API.' : section === 'Импорт' ? 'Загрузите таблицу или официальный JSON для пакетного расчёта.' : section === 'История' ? 'Заказы и черновики, сохранённые в этом браузере.' : section === 'Аналитика' ? 'Сводка строится только по сохранённым расчётам.' : 'Как работает подбор и где посмотреть материалы проекта.'}</p></div>{section !== 'О продукте' && <button className="button button-secondary new-request" onClick={() => { activeRequest.current?.abort(); activeRequest.current = null; setLoading(false); setSection('Закупки'); setQuote(null); setNeeds([]); setConversationContext({ items: [], pending_text: '', history: [] }); setMessage(''); setLastMessage(''); setClarification(false); setError(''); setChat([{ role: 'assistant', text: 'Новая заявка готова. Опишите потребность.' }]); }} aria-label="Новая заявка" type="button">＋ Новая заявка</button>}</div>
 
         {section === 'Закупки' && <>
           <div className="mode-tabs"><button className={mode === 'single' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('single')} type="button">Одна позиция</button><button className={mode === 'basket' ? 'tab-active' : 'tab-inactive'} onClick={() => setMode('basket')} type="button">Общая корзина</button><button className="tab-inactive" onClick={() => setDraftOpen(true)} type="button">＋ Добавить вручную</button></div>
@@ -302,7 +337,7 @@ function App() {
       {section === 'Закупки' && <footer className="workspace-footer"><span>{quote ? `Источник: ${quote.source === 'mock' ? 'подготовленный demo API' : 'backend API'}` : 'Гостевой режим · заказ не отправляется поставщикам'}</span><div className="footer-actions"><button className="button button-secondary" disabled={!quote} onClick={() => quote && download('autosnab-zakupka.csv', quoteCsv(quote), 'text/csv;charset=utf-8')} type="button">Экспорт CSV</button><button className="button button-secondary" disabled={!quote?.official_result} onClick={() => quote?.official_result && download('autosnab-submission.json', JSON.stringify([quote.official_result], null, 2), 'application/json')} type="button">Официальный JSON</button></div></footer>}
     </main>
     <aside className={`assistant ${mobileAssistantOpen ? 'mobile-open' : ''}`}><header className="assistant-header"><button className="assistant-close icon-button" type="button" onClick={() => setMobileAssistantOpen(false)} aria-label="Закрыть помощника">×</button><div className="assistant-title"><span className="assistant-icon">✦</span><b>Помощник по закупке</b></div><span className="assistant-mode"><span/>{config.mode === 'mock' ? 'Демо-сборка' : 'Backend'}</span></header><div className="assistant-status">{config.mode === 'mock' ? 'Локальная demo-сборка' : `Соединение с backend · ${health || 'проверяем…'}`}</div><div className="chat-messages" aria-live="polite">{chat.map((m, i) => <div key={`${i}-${m.role}`} className={`chat-message ${m.role === 'user' ? 'user-message' : 'assistant-message'} ${m.tone ?? ''}`}><small>{m.role === 'user' ? 'Вы' : 'АвтоСнаб AI'}</small><p>{m.text}</p></div>)}{loading && <div className="typing-indicator"><span/><span/><span/><small>Обрабатываю запрос…</small></div>}<div ref={chatEnd}/></div>{clarification && <div className="quick-prompts"><span>Уточните параметры:</span><button onClick={() => setMessage('12 л пастеризованного молока 3,2%')} type="button">Количество и характеристики</button></div>}{error && <div className="assistant-error"><span>{error}</span>{lastMessage && !loading && <button onClick={() => void send(lastMessage)} type="button">Повторить</button>}</div>}<div className="quick-prompts"><span>Примеры · отправляются в API</span>{EXAMPLES.slice(0, 2).map((example) => <button key={example} disabled={loading || config.mode === 'mock'} onClick={() => void send(example)} type="button">{example}</button>)}<button onClick={() => setDraftOpen(true)} type="button">Добавить строку вручную</button></div><form className="chat-composer" onSubmit={(e: FormEvent) => { e.preventDefault(); void send(); }}><textarea value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={onComposerKey} rows={3} placeholder="Опишите потребность…" aria-label="Сообщение для помощника"/><div className="composer-bottom"><span>Enter — отправить · Shift+Enter — новая строка</span>{loading ? <button className="button button-secondary" type="button" onClick={abort}>Отменить</button> : <button className="button button-primary" type="submit" disabled={!message.trim()}>Отправить ↑</button>}</div></form><div className="assistant-footnote">{config.mode === 'mock' ? 'В этой сборке включён локальный demo-режим.' : 'Запросы отправляются в backend. Ключи провайдера остаются на сервере.'}</div></aside>
-    <button className="mobile-chat-trigger" onClick={() => setMobileAssistantOpen((open) => !open)} type="button">{mobileAssistantOpen ? 'Скрыть помощника' : 'Открыть помощника'}</button>
+    {!mobileAssistantOpen && <button className="mobile-chat-trigger" onClick={() => setMobileAssistantOpen(true)} type="button" aria-label="Открыть помощника">Открыть помощника</button>}
     {draftOpen && <Modal title="Добавить потребность" close={() => setDraftOpen(false)}><p className="muted">Введите исходное описание и количество. Товар и характеристики проверит backend.</p><label>Описание товара<textarea value={draftText} onChange={(e) => setDraftText(e.target.value)} placeholder="Например: 12 л пастеризованного молока 3,2%"/></label><div className="draft-fields"><label>Количество<input type="number" min="0.01" value={draftQty} onChange={(e) => setDraftQty(e.target.value)}/></label><label>Единица<select value={draftUnit} onChange={(e) => setDraftUnit(e.target.value as Unit)}>{units.map((u) => <option key={u} value={u}>{unitNames[u]}</option>)}</select></label></div><div className="dialog-foot"><button className="button button-secondary" onClick={() => setDraftOpen(false)}>Отмена</button><button className="button button-primary" onClick={saveDraft}>Добавить в черновик</button></div></Modal>}
     {detail && <Modal title={detail.name} close={() => setDetail(null)}><div className="detail-facts"><p><b>offer_id:</b> {detail.offer_id}</p><p><b>Поставщик:</b> {detail.supplier_id}</p><p><b>Категория:</b> {detail.category}</p><p><b>Упаковка:</b> {fmt(detail.pack_quantity)} {unitNames[detail.base_unit]}</p><p><b>Цена:</b> {rub(detail.pack_price_rub)}</p><p><b>Остаток:</b> {detail.stock_packs} уп.</p><p className="muted">Только поля официального синтетического каталога.</p></div><button className="button button-primary" onClick={() => void addOffer(detail)}>Добавить потребность</button></Modal>}
     {compareOpen && <Modal title="Сравнение допустимых предложений" close={() => setCompareOpen(false)}><p className="muted">Стоимость товара и тарифы поставщика. Минимальный заказ может зависеть от остальных позиций корзины.</p>{compareLoading ? <p>Загружаем варианты…</p> : compare.length ? <div className="compare-list">{compare.slice(0, 3).map((c) => <article className="compare-option" key={c.offer.offer_id}><b>{c.offer.name}</b><small>{c.offer.offer_id} · {c.offer.supplier_id} · {c.packs} уп. · остаток {c.offer.stock_packs}</small><p>Товар {rub(c.goods_total_rub)} · доставка по тарифу {rub(c.delivery_total_rub)}</p><small>Минимальный заказ поставщика: {rub(c.min_order_rub ?? 0)}. Итоговую доставку и MOQ считайте для полной корзины.</small><small>{c.explanation}</small></article>)}</div> : <div className="empty-state"><h3>Нет сравнимых предложений</h3><p>Для этого запроса API не вернул допустимые варианты.</p></div>}</Modal>}
@@ -312,6 +347,6 @@ function App() {
 }
 
 function Bar({ name, value, max }: { name: string; value: number; max: number }) { return <div className="bar-row"><div><span>{name}</span><b>{rub(value)}</b></div><div className="bar-track"><span style={{ width: `${max ? Math.max(3, value / max * 100) : 0}%` }}/></div></div>; }
-function Modal({ title, children, close }: { title: string; children: React.ReactNode; close: () => void }) { return <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" className="compare-dialog"><div className="dialog-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Закрыть">×</button></div><div className="modal-body">{children}</div></section></div>; }
+function Modal({ title, children, close }: { title: string; children: React.ReactNode; close: () => void }) { return <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" aria-label={title} className="compare-dialog"><div className="dialog-head"><h2>{title}</h2><button className="icon-button" onClick={close} aria-label="Закрыть">×</button></div><div className="modal-body">{children}</div></section></div>; }
 
 export default App;
