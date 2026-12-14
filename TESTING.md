@@ -31,3 +31,7 @@ npx playwright test
 Предыдущие новые запросы 12/12 (3 принятых ответа LLM, 9 fallback), затем 4/5 и 1/5 на особо сложных формулировках. Не выдаём fallback за модельный ответ. Незнакомые исправления внутри фразы, сложение количеств и редкие условные конструкции остаются ограничением. Закрытые запросы организаторов неизвестны.
 
 Для независимой проверки модели см. AI_USAGE.md. Эталонные ответы не используются рабочим алгоритмом.
+
+## Зимний дизайн 9f49f19
+
+[Проверки ядра](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411384725) прошли. [E2E](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411384715): 23 passed, 1 skipped. [Публичный визуальный QA](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411504853): GLOBE, SCENE, STICKY_OK, WORKSPACE_OK на desktop/mobile. В main восстановлено исходное обязательное PostgreSQL для хостинга; повторная проверка main выполняется отдельным CI.

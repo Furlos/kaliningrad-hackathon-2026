@@ -1,3 +1,7 @@
-# Design preview
+# Дизайн
 
-Landing `/` and working workspace `/app`. Login and registration links open the existing account dialog via query parameters. Three.js procedural meshes, canvas labels, lit materials, shadowing, pointer/scroll motion, reduced-motion support and SVG fallback. No external images or fonts. The workspace shares the landing colors but preserves established interaction and layout. The visual preview on Render uses isolated local SQLite and RulesProvider; no production DB or provider secrets are shared, and preview data can reset on host restart. Production storage remains PostgreSQL on the accepted deployment. This branch is not main.
+Main содержит одобренный зимний лендинг и рабочую область. `/` — главная, `/app` — кабинет. `/app?auth=login` и `/app?auth=register` открывают существующие формы. Three.js: процедурные модели продуктов, фронтальные этикетки, scroll/pointer motion, снежный шар в закреплённой шапке; статические SVG fallback и reduced motion. Рабочая логика сохранена.
+
+Отдельный сервер design-landing использует временную SQLite и RulesProvider только для дизайна. Main не содержит разрешения на SQLite в hosted runtime; production требует DATABASE_URL. Основной рабочий сервер accounts-preview пока не переключён.
+
+[Публичная проверка desktop/mobile](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411504853) · [E2E 23 passed, 1 skipped](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411384715).
