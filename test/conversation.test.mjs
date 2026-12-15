@@ -106,3 +106,43 @@ test('12 independent challenge phrases preserve category, quantity and unit acro
     assert.deepEqual(parts.map((part) => [extractRequestSemantics(part).category, parseQuantity(part).unit]), expected, phrase);
   }
 });
+
+test('default conversation uses mandatory single-item rules, not supplier minimums', async () => {
+  for (const [message,id,total] of [
+    ['Масло 82,5%, 181 г','P021',378],
+    ['Яйца С1, 5 шт.','P041',110],
+    ['Томаты черри, 250 г','P054',99],
+    ['Масло 82,5%, 750 г','P022',920],
+  ]) {
+    const turn=await conversationTurn({message},catalog,rules);
+    assert.equal(turn.calculation_mode,'single');
+    assert.equal(turn.status,'updated');
+    assert.equal(turn.single_quote.offer_id,id);
+    assert.equal(turn.single_quote.total_rub,total);
+    assert.equal(turn.basket.total_rub,total);
+    assert.equal(turn.basket.delivery_rub,0);
+  }
+});
+test('explicit one-line basket retains supplier tariff constraints',async()=>{
+  const result=await conversationTurn({message:'Яйца С1, 5 шт.',mode:'basket'},catalog,rules);
+  assert.equal(result.calculation_mode,'basket');
+  assert.equal(result.status,'no_feasible_basket');
+  assert.equal(result.single_quote,undefined);
+});
+test('single-mode quantity edit preserves requirements and uses one extraction per turn',async()=>{
+  let calls=0;
+  const provider={extract:async request=>{calls++;return rules.extract(request)}};
+  const first=await conversationTurn({message:'Масло 82,5%, 181 г'},catalog,provider);
+  const next=await conversationTurn({message:'давай 750 г',context:first.context},catalog,provider);
+  assert.equal(calls,2);
+  assert.equal(next.calculation_mode,'single');
+  assert.equal(next.single_quote.offer_id,'P022');
+  assert.equal(next.single_quote.total_rub,920);
+});
+test('single-mode unavailable variant returns no_match, not generic product',async()=>{
+  const result=await conversationTurn({message:'Сыр чеддер, 2 кг'},catalog,rules);
+  assert.equal(result.calculation_mode,'single');
+  assert.equal(result.single_quote.status,'no_match');
+  assert.equal(result.single_quote.offer_id,null);
+  assert.equal(result.single_quote.requested_quantity,2);
+});

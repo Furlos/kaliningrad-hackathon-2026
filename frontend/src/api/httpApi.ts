@@ -162,15 +162,27 @@ export class HttpProcurementApi implements ProcurementApi {
       assistant_message: string;
       context: NonNullable<AssistantRequest['context']>;
       basket: BasketApiResponse | null;
+      calculation_mode?: 'single' | 'basket';
+      single_quote?: QuoteApiResponse;
       provider?: string;
-    }>('/conversation/turn', { method: 'POST', body: JSON.stringify({ message: request.message, context: request.context }) }, signal);
+    }>('/conversation/turn', { method: 'POST', body: JSON.stringify({ message: request.message, context: request.context, mode: request.mode === 'basket' ? 'basket' : 'auto' }) }, signal);
     const updated_needs: BasketNeed[] = response.context.items.map((item) => {
       const source = request.current_needs.find((need) => need.need_id === item.request_id);
       return source ? { ...source, original_text: item.text, quantity: item.quantity ?? source.quantity, unit: item.unit ?? source.unit }
         : { need_id: item.request_id, product: item.text, quantity: item.quantity ?? 1, unit: item.unit ?? 'pcs', original_text: item.text };
     });
     if (response.status === 'clarification_required') return { status: 'clarification', assistant_message: response.assistant_message, updated_needs, context: response.context, provider: response.provider };
-    if (request.mode === 'single' && response.context.items.length === 1) {
+    if (response.calculation_mode === 'single' && response.single_quote && response.context.items.length === 1) {
+      const item = response.context.items[0];
+      const single = await this.singleResponse(response.single_quote, item.text, signal);
+      if (single.status === 'ready') return { ...single, assistant_message: response.assistant_message, context: response.context };
+      const retained = updated_needs.map(need => ({ ...need,
+        quantity: response.single_quote!.requested_quantity ?? need.quantity,
+        unit: response.single_quote!.requested_unit ?? need.unit }));
+      return { ...single, updated_needs: retained, context: response.context };
+    }
+    // Backward compatibility with a previously deployed backend.
+    if (!response.calculation_mode && request.mode === 'single' && response.context.items.length === 1) {
       const item = response.context.items[0];
       const quote = item.quantity !== undefined
         ? await this.recalculate({ request_id: item.request_id, text: item.text, quantity: item.quantity, unit: item.unit }, signal)
@@ -185,7 +197,7 @@ export class HttpProcurementApi implements ProcurementApi {
     }
     const requests: BasketRequest[] = response.context.items.map((item) => ({ request_id: item.request_id, text: item.text, quantity: item.quantity, unit: item.unit }));
     const normalized = await this.basketQuote(response.basket, requests, signal);
-    const quote: BasketQuote = { ...normalized, mode: request.mode };
+    const quote: BasketQuote = { ...normalized, mode: 'basket' };
     const needs = quote.lines.map((line) => line.need);
     return { status: 'ready', assistant_message: response.assistant_message, quote, updated_needs: needs, context: response.context, provider: response.basket.provider };
   }

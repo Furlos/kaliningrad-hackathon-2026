@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { detectCategory, extractRequestSemantics } from './products.mjs';
 import { parseQuantity } from './units.mjs';
 import { fromMicros } from './catalog.mjs';
-import { optimizeBasket } from './service.mjs';
+import { optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
 
 const validItem = (item) => item && typeof item.request_id === 'string' && item.request_id.trim().length > 0 && item.request_id.length <= 128 && typeof item.text === 'string';
 function isCompleteNeed(text) { return Boolean(parseQuantity(text) && extractRequestSemantics(text).category); }
@@ -57,6 +57,8 @@ export async function conversationTurn(input, catalog, provider) {
   if (!input || typeof input.message !== 'string') throw new Error('message is required');
   const message = input.message.trim();
   if (!message || message.length > 2000) throw new Error('message must contain 1–2000 characters');
+  const mode = input.mode ?? 'auto';
+  if (!['auto','single','basket'].includes(mode)) throw new Error('message calculation mode is unsupported');
   const context = validateContext(input.context);
   const lower = message.toLocaleLowerCase('ru-RU');
   const changedQuantity = parseQuantity(message);
@@ -115,10 +117,32 @@ export async function conversationTurn(input, catalog, provider) {
     }
   }
 
+  // Mandatory single-item rules; supplier terms apply only to full baskets.
+  if (context.items.length === 1 && mode !== 'basket') {
+    const item = context.items[0];
+    const quote = item.quantity !== undefined
+      ? await recalculateQuantity(item, catalog, provider)
+      : await quoteOne(item, catalog, provider);
+    const success = quote.status !== 'no_match';
+    const offer = success ? catalog.find(o => o.offer_id === quote.offer_id) : null;
+    const basket = success ? {
+      status: 'optimal', lines: [{
+        need_id: item.request_id, offer_id: quote.offer_id, supplier_id: offer.supplier_id,
+        packs: quote.packs, quantity: quote.quantity, unit: quote.unit,
+        requested_quantity: quote.requested_quantity, requested_unit: quote.requested_unit,
+        fulfilled_quantity: quote.quantity, surplus: quote.surplus,
+        merchandise_rub: quote.total_rub, status: quote.status, substitutions: [], explanation: quote.explanation,
+      }], suppliers: [{ supplier_id: offer.supplier_id, merchandise_rub: quote.total_rub, delivery_rub: 0, total_rub: quote.total_rub }],
+      merchandise_rub: quote.total_rub, delivery_rub: 0, total_rub: quote.total_rub, provider: quote.provider
+    } : { status: 'no_feasible_basket', lines: [], suppliers: [], merchandise_rub: null, delivery_rub: null, total_rub: null, uncovered_need_ids: [item.request_id], reason: 'no_compatible_in_stock_offer', provider: quote.provider };
+    const assistantMessage = quote.explanation + (success ? ' Одна позиция: доставка и минимальная сумма заказа не учитываются.' : '');
+    appendHistory(context, message, assistantMessage);
+    return { status: success ? 'updated' : 'no_feasible_basket', calculation_mode: 'single', single_quote: quote, assistant_message: assistantMessage, context, basket, provider: quote.provider };
+  }
   const basket = await optimizeBasket(context.items, catalog, provider);
   const assistantMessage = basket.status === 'optimal'
     ? `Корзина пересчитана: ${basket.lines.length} позиций, итог ${basket.total_rub} ₽.`
     : basket.constraint_explanation ?? 'Полную корзину по текущим ограничениям собрать не удалось. Уточните количество, характеристики или допустимую замену.';
   appendHistory(context, message, assistantMessage);
-  return { status: basket.status === 'optimal' ? 'updated' : 'no_feasible_basket', assistant_message: assistantMessage, context, basket };
+  return { status: basket.status === 'optimal' ? 'updated' : 'no_feasible_basket', calculation_mode: 'basket', assistant_message: assistantMessage, context, basket };
 }

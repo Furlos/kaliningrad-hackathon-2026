@@ -163,3 +163,7 @@ The core has zero npm dependencies. On Windows PowerShell, copy the example to `
 ## Persistent accounts and bulk import (current release)
 
 Same-origin account routes: `GET /account/session`, `POST /account/register`, `/account/login`, `/account/logout`, `/account/save`. Session is HttpOnly cookie. Save accepts `{ownerId,revision,workspace}` and returns new revision; stale revisions return 409. See [ACCOUNTS.md](ACCOUNTS.md). `GET /health` reports storage=postgres/sqlite/disabled and router diagnostics. `/batch/bulk` accepts 1–500 independent requests, uses RulesProvider and returns `{answers,errors,provider}`. `/batch/semantic` accepts 1–4 requests with per-row provenance. Cloudflare native semantic route uses a 22s maximum per-call timeout, separate from other providers. The account API is same-origin only.
+
+### Режим расчёта диалога
+
+`POST /api/v1/conversation/turn` принимает необязательное `mode`: `auto` (по умолчанию), `single` или `basket`. Для одной позиции в `auto`/`single` применяются обязательные правила кейса без доставки и минимального заказа; ответ содержит `calculation_mode: single` и `single_quote` в формате `/quote`. Несколько позиций и явно выбранный `basket` используют тарифы поставщиков. Поле `basket` в одиночном режиме является совместимым представлением результата без доставки, а не полным заказом поставщику.
