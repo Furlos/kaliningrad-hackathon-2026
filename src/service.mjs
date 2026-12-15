@@ -37,6 +37,23 @@ const candidateView = ({ offer, compatibility, calculation }) => ({
   substitutions: compatibility.mismatches,
 });
 
+function packShortageExplanation(spec,catalog) {
+  if (!spec.packConstraint) return null;
+  const eligible = catalog.filter(offer => awaitlessMatching.classifyCompatibility(spec,offer).accepted);
+  const maximum = eligible.reduce((max,offer) => {
+    const stock = BigInt(offer.stock_packs) * offer.pack_quantity_micros;
+    return stock > max ? stock : max;
+  },0n);
+  const unit = {kg:'кг',l:'л',pcs:'шт'}[spec.unit] ?? spec.unit;
+  const pack = spec.packConstraint.unit === 'kg' && spec.packConstraint.quantityMicros < 1_000_000n
+    ? fromMicros(spec.packConstraint.quantityMicros)*1000 + ' г'
+    : fromMicros(spec.packConstraint.quantityMicros) + ' ' + ({kg:'кг',l:'л',pcs:'шт'}[spec.packConstraint.unit]);
+  const number = value => String(fromMicros(value)).replace('.',',');
+  if (!eligible.length) return 'Нет подходящего предложения с обязательной фасовкой ' + pack + '.';
+  if (maximum < spec.quantityMicros) return 'Фасовка ' + pack + ': нужно ' + number(spec.quantityMicros) + ' ' + unit + ', доступно максимум ' + number(maximum) + ' ' + unit + ' у одного предложения. Другую фасовку без разрешения не подбираю.';
+  return null;
+}
+
 export async function quoteOne(request, catalog, provider) {
   if (!request) throw new Error('request_id and text are required');
   assertId(request.request_id);
@@ -45,6 +62,7 @@ export async function quoteOne(request, catalog, provider) {
   const spec = raw.quantityMicros === undefined ? validateExtractedSpec(raw, provider.constructor.name) : raw;
   const choice = chooseOffer(spec, catalog);
   const result = makeResult(request.request_id, spec, choice);
+  if (!choice.selected) result.explanation = packShortageExplanation(spec,catalog) ?? result.explanation;
   return { ...result, requested_quantity: fromMicros(spec.quantityMicros), requested_unit: spec.unit,
     fulfilled_quantity: result.quantity, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null,
     provider: raw.source ?? provider.constructor.name };
@@ -68,6 +86,7 @@ export async function recalculateQuantity(input, catalog, provider) {
   const updated = { ...spec, quantityMicros: changed.quantityMicros, unit: changed.unit };
   const choice = chooseOffer(updated, catalog);
   const result = makeResult(input.request_id ?? 'dialog', updated, choice);
+  if (!choice.selected) result.explanation = packShortageExplanation(updated,catalog) ?? result.explanation;
   const fulfilled = result.quantity;
   const requested = fromMicros(changed.quantityMicros);
   return { ...result, requested_quantity: requested, requested_unit: changed.unit, fulfilled_quantity: fulfilled, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null, provider: spec.source ?? provider.constructor.name };
@@ -132,22 +151,7 @@ export async function optimizeBasket(requests, catalog, provider) {
     });
   }
   if (result.status !== 'optimal') {
-    const details = [];
-    for (const [index, spec] of specs.entries()) {
-      if (!spec.packConstraint) continue;
-      const eligible = catalog.filter(offer => awaitlessMatching.classifyCompatibility(spec,offer).accepted);
-      const maximum = eligible.reduce((max,offer) => {
-        const stock = BigInt(offer.stock_packs) * offer.pack_quantity_micros;
-        return stock > max ? stock : max;
-      },0n);
-      const unit = {kg:'кг',l:'л',pcs:'шт'}[spec.unit] ?? spec.unit;
-      const pack = spec.packConstraint.unit === 'kg' && spec.packConstraint.quantityMicros < 1_000_000n
-        ? fromMicros(spec.packConstraint.quantityMicros)*1000 + ' г'
-        : fromMicros(spec.packConstraint.quantityMicros) + ' ' + ({kg:'кг',l:'л',pcs:'шт'}[spec.packConstraint.unit]);
-      const number = value => String(fromMicros(value)).replace('.',',');
-      if (!eligible.length) details.push('Нет подходящего предложения с обязательной фасовкой ' + pack + '.');
-      else if (maximum < spec.quantityMicros) details.push('Фасовка ' + pack + ': нужно ' + number(spec.quantityMicros) + ' ' + unit + ', доступно максимум ' + number(maximum) + ' ' + unit + ' у одного предложения. Другую фасовку без разрешения не подбираю.');
-    }
+    const details = specs.map(spec=>packShortageExplanation(spec,catalog)).filter(Boolean);
     if (details.length) result.constraint_explanation = details.join(' ');
   }
   const providers = [...new Set(specs.map((spec) => spec.source ?? provider.constructor.name))];

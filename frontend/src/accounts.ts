@@ -14,7 +14,7 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
 // StrictMode can run the startup effect twice. Share only the pending GET.
 let startup:Promise<Session>|null=null;
 function bootstrap(){if(!startup)startup=request<Session>('session').finally(()=>{startup=null;});return startup;}
-export function emptyWorkspace():Workspace{return {mode:'basket',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[{role:'assistant',text:'Опишите потребность: товар, количество и важные характеристики. Я покажу фасовки, остатки и полную стоимость.'}],history:[],message:'',lastMessage:'',clarification:false};}
+export function emptyWorkspace():Workspace{return {mode:'single',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[{role:'assistant',text:'Опишите потребность: товар, количество и важные характеристики. Я покажу фасовки, остатки и полную стоимость.'}],history:[],message:'',lastMessage:'',clarification:false};}
 export function useAccount(workspace:Workspace,restore:(value:Workspace)=>void){
  const [user,setUser]=useState<AccountUser|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('Загрузка из базы…'),[attempt,setAttempt]=useState(0);
  const owner=useRef<AccountUser|null>(null),revision=useRef(0),saved=useRef(''),latest=useRef(''),inflight=useRef<Promise<void>|null>(null),transition=useRef(false),failed=useRef(false);

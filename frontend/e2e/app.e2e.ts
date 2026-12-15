@@ -190,3 +190,13 @@ test('large import paginates preview, uses deterministic chunks and exports ever
   expect(answers[0].status).toBe('no_match');
   expect(Object.keys(answers[0]).sort()).toEqual(['request_id','status','offer_id','packs','quantity','unit','total_rub'].sort());
 });
+
+test('default guest flow uses single-item rules even after account bootstrap', async ({page})=>{
+  await openApp(page);
+  await ask(page,'Яйца С1, 5 шт.');
+  await expect(page.getByText('110 ₽',{exact:true}).first()).toBeVisible();
+  await expect(page.getByText('P041',{exact:false}).first()).toBeVisible();
+  await page.getByRole('button',{name:'Новая заявка'}).click();
+  await ask(page,'Масло 82,5%, 181 г');
+  await expect(page.getByText('378 ₽',{exact:true}).first()).toBeVisible();
+});

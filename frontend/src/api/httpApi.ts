@@ -254,7 +254,7 @@ export class HttpProcurementApi implements ProcurementApi {
       unit: requestedUnit, category: offer.category, allowed_offer_ids: [offer.offer_id], original_text: originalText };
     const quote = { mode: 'single' as const, lines: [{ need, requested_quantity: requestedQuantity, requested_unit: requestedUnit, offer, packs: response.packs,
       fulfilled_quantity: response.fulfilled_quantity ?? response.quantity, surplus_quantity: response.surplus ?? Math.max(0, response.quantity - requestedQuantity), goods_total_rub: response.total_rub,
-      match_status: response.status }], suppliers: [{ supplier_id: offer.supplier_id,
+      match_status: response.status, explanation: response.explanation }], suppliers: [{ supplier_id: offer.supplier_id,
         goods_total_rub: response.total_rub, min_order_rub: 0, delivery_rub: 0, min_order_met: true, shortfall_rub: 0 }],
       goods_total_rub: response.total_rub, delivery_total_rub: 0, total_rub: response.total_rub,
       explanation: response.explanation ?? 'Подбор выполнен backend API.', source: 'api' as const, provider: response.provider,
