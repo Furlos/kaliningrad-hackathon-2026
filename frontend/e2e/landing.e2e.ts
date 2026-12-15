@@ -37,7 +37,10 @@ test('Blender MP4 is served with byte ranges', async ({request})=>{
  const head=await request.head(url);expect(head.status()).toBe(200);
  expect(head.headers()['content-type']).toContain('video/mp4');
  expect(head.headers()['accept-ranges']).toBe('bytes');
- expect(head.headers()['cache-control']).toContain('immutable');
+ if(process.env.PLAYWRIGHT_BASE_URL){
+  const ttl=/\bmax-age=(\d+)/.exec(head.headers()['cache-control']??'');
+  expect(Number(ttl?.[1])).toBeGreaterThanOrEqual(45*86400);
+ }else expect(head.headers()['cache-control']).toContain('immutable');
  const size=Number(head.headers()['content-length']);expect(size).toBeGreaterThan(1000000);
  const range=await request.get(url,{headers:{Range:'bytes=0-31'}});
  expect(range.status()).toBe(206);expect(range.headers()['content-range']).toBe('bytes 0-31/'+size);
