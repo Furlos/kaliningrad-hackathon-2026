@@ -6,8 +6,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
   fullyParallel: false,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  timeout: remoteTarget ? 80_000 : 45_000,
+  retries: remoteTarget ? 1 : 0,
+  expect: { timeout: remoteTarget ? 25_000 : 10_000 },
   reporter: [['list'], ['html', { outputFolder: 'playwright-report', open: 'never' }]],
   outputDir: 'test-results',
   use: {
