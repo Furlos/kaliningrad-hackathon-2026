@@ -1,4 +1,4 @@
-import {existsSync,mkdtempSync,mkdirSync,rmSync,statSync} from 'node:fs';
+import {copyFileSync,existsSync,mkdtempSync,mkdirSync,rmSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -15,6 +15,11 @@ let ffmpeg='ffmpeg',temp;
 function run(cmd,args){const r=spawnSync(cmd,args,{stdio:'inherit'});if(r.error||r.status!==0)throw new Error(cmd+' failed: '+(r.error?.message??r.status));}
 try{
  if(spawnSync(ffmpeg,['-version'],{stdio:'ignore'}).status!==0){
+  if(process.env.AUTOSNAB_NO_FFMPEG_DOWNLOAD==='1'){
+   copyFileSync(src,join(dir,'autosnab-scrub-hd-v2.mp4'));
+   console.log('Motion: using original uploaded video without optional FFmpeg optimization; static fallback remains available.');
+   process.exit(0);
+  }
   temp=mkdtempSync(join(tmpdir(),'autosnab-ffmpeg-'));
   run(process.platform==='win32'?'npm.cmd':'npm',['install','--prefix',temp,'--no-save','--no-package-lock','--no-audit','--no-fund','@ffmpeg-installer/ffmpeg@1.1.0']);
   ffmpeg=createRequire(join(temp,'package.json'))('@ffmpeg-installer/ffmpeg').path;

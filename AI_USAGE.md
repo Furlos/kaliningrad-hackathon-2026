@@ -11,3 +11,7 @@ LLM получает текст запроса, а не каталог цен и
 Сравнивайте режимы с помощью scripts/benchmark-router.mjs и scripts/benchmark-semantic.mjs. Внешние проверки используют реальную квоту; уточняйте параметры по --help/исходнику. Не считать rules-fallback или llm-cache новым инференсом. В интерфейсе семантического импорта доступен JSON-отчёт с provenance по строкам.
 
 Подробности: [AI_ROUTER.md](AI_ROUTER.md), [SEMANTIC_V2.md](SEMANTIC_V2.md), [TESTING.md](TESTING.md).
+
+## Воспроизводимый конкурсный режим
+
+`npm run judge -- requests.json submission.json` напрямую использует RulesProvider и не загружает .env, не делает внешних вызовов. `npm run start:judge` запускает локальный реальный backend в режиме rules. Режим LLM доступен только на сервере с настроенными секретами; его нельзя обещать для локальной копии без ключа. См. [JUDGE.md](JUDGE.md).

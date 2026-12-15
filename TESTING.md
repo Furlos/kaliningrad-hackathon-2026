@@ -35,3 +35,7 @@ npx playwright test
 ## Зимний дизайн 9f49f19
 
 [Проверки ядра](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411384725) прошли. [E2E](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411384715): 23 passed, 1 skipped. [Публичный визуальный QA](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49411504853): GLOBE, SCENE, STICKY_OK, WORKSPACE_OK на desktop/mobile. В main восстановлено исходное обязательное PostgreSQL для хостинга; повторная проверка main выполняется отдельным CI.
+
+## Кандидат для жюри (scroll-cinematic)
+
+`npm run judge:check` запускает новый конкурсный CLI, формирует submission.json и проверяет его неизменённым materials/evaluate.py. CI требует 60/60 на открытом наборе именно через этот entrypoint. `test/judge.test.mjs` проверяет независимые запросы, no_match, контракт и отсутствие зависимости от настроек внешней модели. Результат нового коммита смотрите в GitHub Actions; исторические цифры выше не означают прохождение скрытого набора.

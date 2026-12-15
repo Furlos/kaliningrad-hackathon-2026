@@ -6,7 +6,7 @@
 
 АвтоСнаб AI превращает заявку на обычном языке в структурированный список продуктов, проверяет требования по каталогу и рассчитывает допустимую корзину с полной стоимостью. ИИ помогает понять запрос, а расчёты выполняет проверяемый алгоритм.
 
-[**Открыть новый сайт АвтоСнаб AI →**](https://autosnab-scroll-preview.onrender.com/) · [Рабочий кабинет с PostgreSQL и LLM](https://autosnab-ai-account-pdn3.onrender.com/) · [Быстрый запуск](#быстрый-запуск) · [Инструкция для Space](SPACE.md) · [API](API.md)
+[**Открыть новый сайт АвтоСнаб AI →**](https://autosnab-scroll-preview.onrender.com/) · [Рабочий кабинет с PostgreSQL и LLM](https://autosnab-ai-account-pdn3.onrender.com/) · [Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
 
 [![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic.gif)](https://autosnab-scroll-preview.onrender.com/)
 
@@ -63,17 +63,27 @@ LLM извлекает смысл запроса, backend валидирует �
 
 ## Быстрый запуск
 
-Node.js 24+; Python 3.9+ нужен только для официального оценщика.
+**Для жюри — без ключей LLM и без регистрации.** Нужен Node.js 24+; Python 3.9+ — только для запуска официального оценщика. Установка npm-зависимостей требует доступ к npm или локальный кеш.
 
 ```bash
-git clone https://github.com/Furlos/kaliningrad-hackathon-2026.git
+git clone --branch scroll-cinematic https://github.com/Furlos/kaliningrad-hackathon-2026.git
 cd kaliningrad-hackathon-2026
 npm install
-npm run build
-npm start
+npm run build:judge
+npm run start:judge
 ```
 
-Откройте **http://127.0.0.1:8787**. Один сервер обслуживает интерфейс и API. Локальная SQLite сохраняется в `data/accounts.sqlite`. Для включения демонстрационного входа скопируйте `.env.example` в `.env` и установите `DEMO_ACCOUNT=1`. Ключ модели необязателен. Для хостинга используйте PostgreSQL и HTTPS — см. [развёртывание](DEPLOYMENT.md).
+Откройте **http://127.0.0.1:8787** (рабочая область: **http://127.0.0.1:8787/app**). Используется реальный локальный backend, RulesProvider и отдельная SQLite `data/judge-accounts.sqlite`. Для этого режима не нужен `.env`, внешний API или PostgreSQL. При наличии FFmpeg видео оптимизируется; без FFmpeg используется исходный ролик, без обязательной установки дополнительных медиа-инструментов. Для публичного хостинга используйте обычные `npm run build`, `npm start` и PostgreSQL по [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Автоматическая проверка (конкурсный JSON)
+
+```bash
+npm run judge:check
+npm run judge -- materials/examples.json submission.json
+python materials/evaluate.py materials/example_answers.json submission.json
+```
+
+Для закрытого набора вместо `materials/examples.json` передайте путь к файлу организатора. `npm run judge` использует только каталог и алгоритм, не читает эталоны, не вызывает LLM; на входе массив запросов, на выходе массив записей с семью обязательными полями. Доставка и минимальный заказ не учитываются в обязательном сценарии; общая корзина — отдельный дополнительный сценарий. [Полная инструкция жюри и соответствие кейсу](JUDGE.md).
 
 ## Подтверждённые проверки
 
