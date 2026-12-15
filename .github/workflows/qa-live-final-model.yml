@@ -1,0 +1,20 @@
+name: Final live model verification (bounded)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: autosnab-final-live-model
+  cancel-in-progress: false
+jobs:
+  inference:
+    if: github.head_ref == 'qa/live-final-model'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/qa-live-final-model.mjs
