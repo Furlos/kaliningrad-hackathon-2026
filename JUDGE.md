@@ -2,12 +2,12 @@
 
 ## 1. Два способа запуска
 
-- [Визуальный кандидат](https://autosnab-scroll-preview.onrender.com/app): реальный backend, RulesProvider, временная SQLite.
-- [Функциональное демо](https://autosnab-ai-account-pdn3.onrender.com/app): отдельный сервер с PostgreSQL и настроенным Cloudflare Router; при сбое или квоте использует правила.
+- [АвтоСнаб AI](https://autosnab-ai.ru/): основной адрес проекта.
+- [Резервное рабочее демо](https://autosnab-ai-account-pdn3.onrender.com/app): проверенная объединённая сборка с PostgreSQL и настроенным Cloudflare Router; при сбое или квоте использует правила.
 - Локальная воспроизводимая копия — Node.js 24+, команды ниже. Секреты не нужны. При первом запуске нужны npm-зависимости из сети или кеша. Сеть не нужна для самого конкурсного CLI и расчёта.
 
 ```bash
-git clone --branch scroll-cinematic https://github.com/Furlos/kaliningrad-hackathon-2026.git
+git clone --branch main https://github.com/Furlos/kaliningrad-hackathon-2026.git
 cd kaliningrad-hackathon-2026
 npm install
 npm run build:judge

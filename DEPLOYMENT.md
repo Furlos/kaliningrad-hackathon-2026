@@ -8,7 +8,7 @@ Node.js 24+. Из корня: npm install, npm run build, npm start. URL http://
 
 Действующее демо: https://autosnab-ai-account-pdn3.onrender.com/
 
-- Ветка рабочего сервера: accounts-preview (принятая сборка beb2fc3). Main содержит тот же backend и новый интерфейс: `/` — лендинг, `/app` — рабочая область. В production сохраняется требование PostgreSQL. Отдельная визуальная копия https://autosnab-design-preview.onrender.com/ работает из design-landing с временной SQLite и RulesProvider; не использовать её вместо постоянного хранилища.
+- Основная ветка репозитория: `main`. Действующий резервный сервер Render пока отслеживает `accounts-preview` (сборка `cff85a4`). Перед удалением этой ветки необходимо переключить Branch в панели Render на `main` и проверить повторное развёртывание. `/` — лендинг, `/app` — рабочая область. В production сохраняется требование PostgreSQL. Тестовые сервисы с SQLite не использовать вместо постоянного хранилища.
 - Runtime Node 24, build: npm install --omit=dev && npm run build, start: npm start.
 - Health check: /api/v1/health. HOST=0.0.0.0; PORT выдаётся платформой.
 - DATABASE_URL — внутренняя строка подключения PostgreSQL; REQUIRE_DATABASE=1; COOKIE_SECURE=1.

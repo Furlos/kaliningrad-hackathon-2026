@@ -2,9 +2,9 @@
 
 ## 1. Рабочий запуск проекта
 
-Текущая кандидатная версия с кинематографическим лендингом: https://github.com/Furlos/kaliningrad-hackathon-2026/tree/scroll-cinematic. Финальный коммит и среду Space необходимо выбрать после QA. Локальный запуск без ключей: [JUDGE.md](JUDGE.md).
-Действующее функциональное демо: https://autosnab-ai-account-pdn3.onrender.com/.
-Кинематографическое демо: https://autosnab-scroll-preview.onrender.com/ (временная SQLite, RulesProvider). Это отдельный визуальный кандидат, не подтверждённая финальная сдача; для production требуется PostgreSQL и проверка объединённой сборки.
+Основная версия проекта: https://github.com/Furlos/kaliningrad-hackathon-2026/tree/main. Адрес проекта: https://autosnab-ai.ru/. Среду Space и доступность публичного адреса следует проверить перед отправкой. Локальный запуск без ключей: [JUDGE.md](JUDGE.md).
+Резервное рабочее демо: https://autosnab-ai-account-pdn3.onrender.com/.
+Для production требуется PostgreSQL; визуальные тестовые копии с SQLite не предназначены для постоянного хранения.
 
 Для Node.js окружения: версия 24+, команды npm install, npm run build, npm start. HOST=0.0.0.0, PORT от окружения. При размещении используйте PostgreSQL (DATABASE_URL, REQUIRE_DATABASE=1), HTTPS (COOKIE_SECURE=1), DEMO_ACCOUNT=1. Ключ Cloudflare необязателен, хранится только в серверном окружении. Для offline/без ключа используйте AI_PROVIDER=rules.
 

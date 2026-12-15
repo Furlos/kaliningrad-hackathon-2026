@@ -29,7 +29,7 @@
 **Для жюри — без ключей LLM и без регистрации.** Нужен Node.js 24+; Python 3.9+ — только для запуска официального оценщика. Установка npm-зависимостей требует доступ к npm или локальный кеш.
 
 ```bash
-git clone --branch scroll-cinematic https://github.com/Furlos/kaliningrad-hackathon-2026.git
+git clone --branch main https://github.com/Furlos/kaliningrad-hackathon-2026.git
 cd kaliningrad-hackathon-2026
 npm install
 npm run build:judge
