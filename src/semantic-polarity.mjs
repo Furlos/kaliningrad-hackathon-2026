@@ -19,6 +19,7 @@ const prefixNeg=/(?:^|\s)(?:не|ни|без|нельзя|недопустимо
 const suffixNeg=/^\s*(?:(?:и|или|даже|дешевле|нам|вообще)\s+){0,3}(?:не\s+(?:подход|подойд|год|нуж|бер|брат|рассматр|предлаг|замен|хот|допуска|разреш)|исключ|недопустим|запрещ|подменять нельзя|заменять нельзя)/u;
 const prefixAllow=/(?:^|\s)(?:можно|допускаю|допускается|допускаются|разрешаю|разрешается|разрешаются|допустим[аоы]?|разрешен[аоы]?)\s+(?:\p{L}+\s+){0,3}$/u;
 const suffixAllow=/^\s*(?:\p{L}+\s+){0,4}(?:можно|допускается|допускаются|разрешается|разрешаются|допустим[аоы]?|разрешен[аоы]?)(?:\s|$)/u;
+export const SUBSTITUTABLE_KEYS = Object.freeze(['shape','state','processing','fatPercent']);
 const canonicalValue=(key,v)=>key==='fatPercent'?Number(v):['lactoseFree','parboiled','skinless'].includes(key)?v==='true':v;
 function clauses(input){return input.normalize('NFKC').toLowerCase().replaceAll('ё','е').split(/(?<!\d)[,.;:!?]|[,.;:!?](?!\d)/u).map(x=>normalizeNumberWords(normalizeText(x))).filter(Boolean)}
 function observations(input,category){
@@ -54,7 +55,7 @@ function observations(input,category){
    // A preferred value mentioned inside the shortage condition is not
    // another substitute: "замороженная допустима при нехватке охлажденной".
    const shortageReference=/(?:^|\s)(?:при\s+(?:нехватке|недостатке)|в\s+случае\s+(?:нехватки|недостатка)|если\s+нет)\s+(?:(?!можно|допуска|допустим|разреш)\p{L}+\s+){0,2}$/u.test(immediateBefore);
-   const allowed=!neg&&!shortageReference&&(['shape','state'].includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
+   const allowed=!neg&&!shortageReference&&(SUBSTITUTABLE_KEYS.includes(h.key))&&(prefixAllow.test(immediateBefore)||suffixAllow.test(localAfter));
    result.push({...h,mode:neg?'exclude':allowed?'allow':'require',clause});
   }
  }

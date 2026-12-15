@@ -11,6 +11,9 @@ export const CATEGORIES = [
 export function detectCategory(input) {
   const text = normalizeText(input);
   if (/сливочн[\p{L}]* масл[\p{L}]*|масл[\p{L}]* сливочн[\p{L}]*|спред|сливочн[\p{L}]*\s+\d/u.test(text)) return 'Масло сливочное';
+  // Fat percentage distinguishes butter from unspecified vegetable oil.
+  if (/масл\p{L}*/u.test(text) && /\d+(?:\.\d+)?\s*(?:%|процент)/u.test(text)
+      && !/подсолнеч|оливков|растительн|рафинирован|кокосов|кунжут|льнян|рапсов|пальмов/u.test(text)) return 'Масло сливочное';
   if (/томат|помидор|черри/u.test(text)) return 'Томаты';
   if (/слив(?:к|ок)/u.test(text)) return 'Сливки';
   if (/моцарелл|сулугуни|сырн[\p{L}]* продукт|сыр/u.test(text)) return 'Сыр';
@@ -131,6 +134,20 @@ const UNSUPPORTED_MARKERS = [
   /без\s+гмо/u, /фермерск/u, /сертифиц/u,
 ];
 
+// Explicit product variants outside this catalog must not collapse to a
+// generic category. Unknown properties remain unresolved, not invented facts.
+// Conservative on purpose: a negative or hypothetical mention may require
+// clarification rather than an unsafe substitution.
+const UNSUPPORTED_VARIANTS = {
+  'Молоко': [/козь|козл|овеч|буйвол|кобыл|верблю|соев|миндаль|кокосов|рисов\p{L}*\s+напит|сух\p{L}*\s+молок/u],
+  'Масло сливочное': [/без\s+сол|несолен|не\s+солен|солен|с\s+солью|топлен|гхи/u],
+  'Мука': [/миндаль|кокосов|рисов|гречнев|кукуруз|нутов|овсян|цельнозерн|полбян/u],
+  'Яйца': [/утин|гусин|страус|индюш|индей/u],
+  'Курица': [/крыл|голен|окороч|печен|серд[це]|желуд|цел\p{L}*\s+туш|свинин|говядин|баранин/u],
+  'Сыр': [/чеддер|пармезан|гауд|эдам|фет[ауы]|брынз|рикот|маскарпон|дорблю|камамбер|бри\b|творож|плавлен/u],
+  'Рис': [/басмати|жасмин|арборио|бур\p{L}*|коричнев|дикий|черн\p{L}*|красн\p{L}*/u],
+  'Масло растительное': [/кокосов|кунжут|льнян|рапсов|пальмов|кукуруз|авокад|горчич/u],
+};
 export function extractRequestSemantics(text) {
   const normalized = normalizeNumberWords(normalizeText(text));
   const category = detectCategory(positiveCategoryText(text)) ?? detectCategory(normalized);
@@ -141,6 +158,9 @@ export function extractRequestSemantics(text) {
   const negativeAttributes = local.negativeAttributes;
   const allowedSubstitutions = local.allowedSubstitutions;
   const unresolvedConstraints = [...UNSUPPORTED_MARKERS.filter(pattern=>pattern.test(normalized)).map(pattern=>pattern.source),...local.unresolvedConstraints];
+  for (const pattern of UNSUPPORTED_VARIANTS[category] ?? []) {
+    if (pattern.test(normalized)) unresolvedConstraints.push('unsupported_product_variant:' + pattern.source);
+  }
   const packConstraint = parsePackConstraint(local.positiveText);
   if (packConstraint?.ambiguous) unresolvedConstraints.push('ambiguous_pack_size');
 

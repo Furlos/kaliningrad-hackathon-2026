@@ -30,7 +30,7 @@ export const EXTRACTION_SCHEMA = {
       },
     },
     negativeAttributes: { type: 'object', additionalProperties: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] } } },
-    allowedSubstitutions: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } } },
+    allowedSubstitutions: { type: 'object', additionalProperties: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'number' }] } } },
     unresolvedConstraints: { type: 'array', items: { type: 'string' } },
   },
 };

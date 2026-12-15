@@ -1,5 +1,6 @@
 import { parseQuantity } from './units.mjs';
 import { extractRequestSemantics } from './products.mjs';
+import { SUBSTITUTABLE_KEYS } from './semantic-polarity.mjs';
 import { normalizeUnitAmount } from './units.mjs';
 
 export function parseRequestRules(request) {
@@ -76,7 +77,7 @@ export function validateExtractedSpec(raw, source = 'ai') {
     }
   }
   for (const [key, values] of Object.entries(raw.allowedSubstitutions)) {
-    if (!['shape','state'].includes(key) || !Array.isArray(values) || values.length === 0 || values.some((value) => !attributeDomains[key].has(value))) {
+    if (!SUBSTITUTABLE_KEYS.includes(key) || !keysForCategory.has(key) || !Array.isArray(values) || values.length === 0 || values.some((value) => !validAttributeValue(key, value))) {
       throw new Error(`${source} returned invalid allowed substitutions for ${key}`);
     }
   }
