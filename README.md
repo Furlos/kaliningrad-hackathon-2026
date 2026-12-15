@@ -4,11 +4,15 @@
 
 Ресторанные закупки часто считают вручную: нужно сверять фасовки, остатки и условия поставщиков. АвтоСнаб AI принимает заявку обычным языком и показывает, что купить, у кого и за сколько.
 
-[**Открыть сайт**](https://autosnab-ai-account-pdn3.onrender.com/) · [Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
+**[Открыть сайт — autosnab-ai.ru](https://autosnab-ai.ru/)**
 
-**Собственный домен:** `autosnab-ai.ru` · **Хостинг:** Рег.ру (перенос в процессе). Пока доступна рабочая версия по ссылке выше.
+[![Домен](https://img.shields.io/badge/Домен-autosnab--ai.ru-365D42?style=flat-square)](https://autosnab-ai.ru/) [![Хостинг](https://img.shields.io/badge/Хостинг-REG.RU-365D42?style=flat-square)](https://www.reg.ru/)
 
-[![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic-clean.webp)](https://autosnab-ai-account-pdn3.onrender.com/)
+[Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
+
+*Подключение нового домена и хостинга: в процессе. [Резервная рабочая версия](https://autosnab-ai-account-pdn3.onrender.com/).*
+
+[![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic-clean.webp)](https://autosnab-ai.ru/)
 
 | **60/60** | **50** | **5** | **12 000** |
 | :---: | :---: | :---: | :---: |
