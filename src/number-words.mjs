@@ -19,6 +19,9 @@ function cardinal(text){
 }
 export function normalizeNumberWords(input){
  input=input.replace(/(?<![\p{L}\p{N}])(десяти|двадцати|тридцати|сорока|пятидесяти|шестидесяти|семидесяти|восьмидесяти|девяноста)процентн\p{L}*/gu,(_,n)=>({десяти:10,двадцати:20,тридцати:30,сорока:40,пятидесяти:50,шестидесяти:60,семидесяти:70,восьмидесяти:80,девяноста:90})[n]+'%');
+ // A dozen is a count, not a package size unless explicitly qualified.
+ input=input.replace(/(?<![\p{L}\p{N}.])(\d+(?:\.\d+)?)\s+десятк(?:а|ов|и)?(?![\p{L}])/gu,(_,n)=>String(Number(n)*10)+' шт');
+ input=input.replace(new RegExp('(?<![\\p{L}\\p{N}])('+token+'(?:\\s+'+token+')*)\\s+десятк(?:а|ов|и)?(?![\\p{L}])','gu'),(all,phrase)=>{const n=cardinal(phrase);return Number.isFinite(n)&&n>=0?String(n*10)+' шт':all;});
  return input.replace(new RegExp('(?<![\\p{L}\\p{N}])('+token+'(?:\\s+'+token+')*)\\s+(?='+units+'(?![\\p{L}]))','gu'),(all,phrase)=>{
    const n=cardinal(phrase);return Number.isFinite(n)&&n>=0?String(n)+' ':all;
  }).replace(/(?<![\p{L}\p{N}])(\d+(?:\.\d+)?)\s+(?=(?:курин[\p{L}]*\s+|перепелин[\p{L}]*\s+)?(?:яиц|яйц[ао])(?:\s|$))/gu,'$1 шт ');

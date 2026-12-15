@@ -32,3 +32,18 @@ test('judge CLI ignores external model configuration and respects independent re
     assert.match(invalid.stderr,/Duplicate request_id/);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+test('judge CLI isolates a malformed quantity between valid independent requests',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'autosnab-judge-rows-'));
+ try{
+  const input=join(dir,'input.json'),output=join(dir,'output.json');
+  await writeFile(input,JSON.stringify([{request_id:'first',text:'Яйца С1, 3 десятка'},{request_id:'bad',text:'Молоко сколько-нибудь'},{request_id:'last',text:'Сливочное масло 82,5%, 750 г'}]));
+  const run=spawnSync(process.execPath,[entry,input,output],{encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  const rows=JSON.parse(await readFile(output,'utf8'));
+  assert.equal(rows.length,3);
+  assert.deepEqual(rows[0],{request_id:'first',status:'exact',offer_id:'P042',packs:1,quantity:30,unit:'pcs',total_rub:300});
+  assert.deepEqual(rows[1],{request_id:'bad',status:'no_match',offer_id:null,packs:null,quantity:null,unit:'l',total_rub:null});
+  assert.equal(rows[2].offer_id,'P022');
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
