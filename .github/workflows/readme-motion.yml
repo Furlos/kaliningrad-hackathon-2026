@@ -1,11 +1,10 @@
-name: README Blender GIF
+name: README Blender WebP
 on:
   push:
     branches: [scroll-cinematic]
     paths:
       - '.github/workflows/readme-motion.yml'
-      - 'frontend/public/motion/Autosnab_HD_30fps.mp4'
-      - 'frontend/public/motion/Autosnab_540p_30fps.mp4'
+      - 'frontend/public/motion/Autosnab_FHD_30fps.mp4'
 permissions:
   contents: write
 concurrency:
@@ -14,12 +13,12 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           ref: scroll-cinematic
-      - name: Encode 540p GIF at 30 FPS
+      - name: Encode and verify animated WebP
         shell: bash
         run: |
           set -euo pipefail
@@ -27,45 +26,53 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y ffmpeg
           fi
-          mkdir -p docs/media
-          source=frontend/public/motion/Autosnab_540p_30fps.mp4
-          if [ ! -f "$source" ]; then source=frontend/public/motion/Autosnab_HD_30fps.mp4; fi
-          echo "Encoding from $source at 960x540, 30 fps"
-          if ! command -v gifsicle >/dev/null; then
-            sudo apt-get update -qq && sudo apt-get install -y gifsicle || true
-          fi
-          target=docs/media/autosnab-cinematic.gif
-          for colors in 96 64 48 32; do
-            ffmpeg -hide_banner -loglevel error -y -i "$source" -filter_complex_threads 2 \
-              -filter_complex "[0:v]fps=30,scale=960:540:flags=lanczos,split[a][b];[a]palettegen=max_colors=$colors:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-              -an -loop 0 "$target"
-            if command -v gifsicle >/dev/null; then
-              gifsicle -O3 --lossy=35 "$target" -o "$target.tmp" && mv "$target.tmp" "$target" || rm -f "$target.tmp"
-            fi
-            bytes=$(stat -c %s "$target")
-            echo "540p GIF: 30 fps, $colors colors, $bytes bytes"
-            if [ "$bytes" -le 45000000 ]; then break; fi
-          done
-          test "$bytes" -le 49000000
-          ffprobe -v error -select_streams v:0 -show_entries stream=width,height,nb_frames -of json "$target"
-          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$target")" = "960,540"
-      - name: Publish GIF and activate README banner
+          ffmpeg -hide_banner -loglevel error -y -i frontend/public/motion/Autosnab_FHD_30fps.mp4 \
+            -vf 'scale=768:432:flags=lanczos,fps=30' -an -c:v libwebp_anim \
+            -lossless 0 -quality 62 -compression_level 4 -loop 0 -threads 4 docs/media/autosnab-cinematic.webp
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('docs/media/autosnab-cinematic.webp')
+          data=p.read_bytes()
+          assert data[:4]==b'RIFF' and data[8:12]==b'WEBP'
+          offset=12
+          frames=duration=0
+          width=height=None
+          loop=None
+          while offset+8<=len(data):
+              tag=data[offset:offset+4]
+              size=int.from_bytes(data[offset+4:offset+8],'little')
+              chunk=data[offset+8:offset+8+size]
+              if tag==b'VP8X':
+                  width=1+int.from_bytes(chunk[4:7],'little')
+                  height=1+int.from_bytes(chunk[7:10],'little')
+              elif tag==b'ANIM':
+                  loop=int.from_bytes(chunk[4:6],'little')
+              elif tag==b'ANMF':
+                  frames+=1
+                  duration+=int.from_bytes(chunk[12:15],'little')
+              offset+=8+size+(size%2)
+          print(f'{width}x{height}, {frames} frames, {duration} ms, loop={loop}, {len(data)} bytes')
+          assert (width,height,frames,loop)==(768,432,450,0)
+          assert abs(duration-15000)<=100
+          assert len(data)<12000000
+          PY
+      - name: Publish lightweight README animation
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
           p=Path('README.md')
-          text=p.read_text()
-          old='[![АвтоСнаб AI — Закупки без рутины](docs/media/hero.svg)](https://autosnab-scroll-preview.onrender.com/)'
-          new='[![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic.gif)](https://autosnab-scroll-preview.onrender.com/)'
-          if old not in text and new not in text:
-              raise SystemExit('README banner changed; no overwrite')
-          p.write_text(text.replace(old,new))
+          t=p.read_text()
+          old='docs/media/autosnab-cinematic.gif'
+          new='docs/media/autosnab-cinematic.webp'
+          assert old in t or new in t, 'README animation reference missing'
+          p.write_text(t.replace(old,new))
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md docs/media/autosnab-cinematic.gif
+          git add README.md docs/media/autosnab-cinematic.webp
+          git rm --ignore-unmatch docs/media/autosnab-cinematic.gif
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "docs: publish 540p 30 FPS Blender GIF in README"
+          git commit -m "docs: replace heavy GIF with 30 FPS animated WebP"
           git push origin HEAD:scroll-cinematic
