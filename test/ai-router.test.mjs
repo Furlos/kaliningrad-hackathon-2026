@@ -262,3 +262,21 @@ test('full Cloudflare evidence accepts explicit conditional replacement and repo
  assert.deepEqual(badRouter.status().routes[0].last_rejections,{quantity_or_unit:1});
  assert.ok(!JSON.stringify(badRouter.status()).includes('test-only'));
 });
+
+test('Cloudflare safely canonicalizes numeric strings and Russian unit aliases, but rejects mismatches',async t=>{
+ const old=globalThis.fetch;
+ t.after(()=>{globalThis.fetch=old});
+ const text='750 г сливочного масла 82,5%';
+ const sample=full('Масло сливочное','750','г','сливочного масла','750 г',[{key:'fatPercent',value:'82.5',mode:'require',evidence:'82,5%'}],'0','кг','');
+ globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:sample}}),{status:200});
+ const router=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+ const spec=await router.extract({text});
+ assert.match(spec.source,/^llm:cloudflare:/);
+ assert.equal(spec.quantityMicros,750000n);
+ assert.equal(spec.unit,'kg');
+ globalThis.fetch=async()=>new Response(JSON.stringify({success:true,result:{response:{...sample,quantity:'751'}}}),{status:200});
+ const bad=createRoutedProvider({AI_ROUTER_ORDER:'cloudflare',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'test-only',CLOUDFLARE_MODEL:'@cf/meta/llama-3.3-70b-instruct-fp8-fast'});
+ const fallback=await bad.extract({text});
+ assert.equal(fallback.source,'rules-fallback');
+ assert.equal(fallback.quantityMicros,750000n);
+});
