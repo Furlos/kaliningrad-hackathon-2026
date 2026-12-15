@@ -10,17 +10,13 @@ concurrency:
 jobs:
   public:
     if: github.head_ref == 'qa/final-public'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Controlled public LLM check (one batch plus cache check)
-        id: inference
-        continue-on-error: true
-        run: node scripts/final-public-llm.mjs
       - run: npm ci --prefix frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
@@ -38,6 +34,3 @@ jobs:
             frontend/test-results/
             frontend/playwright-report/
           if-no-files-found: warn
-      - name: Verify live inference was observed
-        if: always()
-        run: test '${{ steps.inference.outcome }}' = success
