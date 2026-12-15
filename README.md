@@ -4,7 +4,9 @@
 
 АвтоСнаб AI помогает ресторанам закупать продукты без ручного сравнения прайсов. Просто напишите, что нужно: сервис подберёт товары и рассчитает корзину с учётом фасовок, остатков и доставки.
 
-**[Открыть сайт — autosnab-ai.ru](https://autosnab-ai.ru/)**
+**[Открыть сайт — autosnab-ai.ru](https://autosnab-ai.ru/)** (для IP-адресов РФ)
+
+**[Международный доступ / VPN — Render](https://autosnab-ai-account-pdn3.onrender.com/)**
 
 [![Домен](https://img.shields.io/badge/Домен-autosnab--ai.ru-365D42?style=flat-square)](https://autosnab-ai.ru/) [![Хостинг](https://img.shields.io/badge/Хостинг-REG.RU-365D42?style=flat-square)](https://www.reg.ru/)
 
