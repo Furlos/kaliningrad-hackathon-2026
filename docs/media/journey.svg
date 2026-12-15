@@ -1,1 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img"><title>Storyboard — от заявки до заказа</title><rect x="0" y="0" width="1200" height="540" fill="#F1F5EF" rx="0" stroke="none" stroke-width="1"/><text x="44" y="55" fill="#496648" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700" letter-spacing='2'>АВТОСНАБ AI  /  СЦЕНАРИЙ</text><text x="44" y="116" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="54" font-weight="700" >От заявки до заказа</text><text x="46" y="151" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="400" >Три шага. Ни одной выдуманной цены.</text><rect x="44" y="187" width="358" height="308" fill="#FFFFFF" rx="8" stroke="#D7E0D3" stroke-width="1"/><text x="65" y="218" fill="#73916D" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" >01</text><text x="65" y="255" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" >Заявка</text><rect x="65" y="280" width="316" height="106" fill="#E6EDE2" rx="6" stroke="none" stroke-width="1"/><text x="79" y="312" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="600" >12 л молока 3,2%</text><text x="79" y="342" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="600" >45 яиц С1</text><text x="79" y="366" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="400" >Сообщение от кухни</text><text x="65" y="430" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="400" >Обычный русский язык</text><path d="M392 342h28l-8 -8m8 8l-8 8" stroke="#799A75" stroke-width="2.5" fill="none"/><rect x="421" y="187" width="358" height="308" fill="#FFFFFF" rx="8" stroke="#D7E0D3" stroke-width="1"/><text x="442" y="218" fill="#73916D" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" >02</text><text x="442" y="255" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" >Проверка</text><rect x="442" y="280" width="316" height="106" fill="#F1F5EF" rx="6" stroke="none" stroke-width="1"/><text x="456" y="311" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" >50 предложений</text><text x="456" y="342" fill="#263D2D" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" >5 поставщиков</text><text x="456" y="366" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="400" >Фасовки, остатки, тарифы</text><text x="442" y="430" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="400" >Поиск допустимой корзины</text><path d="M769 342h28l-8 -8m8 8l-8 8" stroke="#799A75" stroke-width="2.5" fill="none"/><rect x="798" y="187" width="358" height="308" fill="#263D2D" rx="8" stroke="none" stroke-width="1"/><text x="819" y="218" fill="#A8C7A0" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" >03</text><text x="819" y="255" fill="#F2F7EC" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" >Результат</text><text x="819" y="328" fill="#F2F7EC" font-family="Inter, Arial, sans-serif" font-size="52" font-weight="700" >1 980 ₽</text><text x="821" y="360" fill="#A8C7A0" font-family="Inter, Arial, sans-serif" font-size="19" font-weight="600" >доставка 0 ₽</text><path d="M819 385L1135 385" stroke="#678165" stroke-width="1" fill="none"/><text x="819" y="411" fill="#DAE6D5" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="400" >P011 · 12 л молока</text><text x="819" y="439" fill="#DAE6D5" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="400" >P043 · 90 яиц</text><text x="819" y="468" fill="#A8C7A0" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="400" >+45 шт. излишек</text><text x="44" y="523" fill="#6F7F6F" font-family="Inter, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing='1.2'>КОНТРОЛЬНЫЙ СЦЕНАРИЙ ОРГАНИЗАТОРОВ</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title description">
+<title id="title">От заявки до заказа</title><desc id="description">Пример оптимизации корзины молока, масла и муки с учётом доставки. Итог 3464 рубля.</desc>
+<rect width="1200" height="540" fill="#F1F5EF"/>
+<g font-family="Arial, sans-serif">
+<text x="44" y="55" font-size="16" font-weight="700" letter-spacing="2" fill="#496648">АВТОСНАБ AI / СЦЕНАРИЙ</text>
+<text x="44" y="116" font-size="54" font-weight="700" fill="#263D2D">От заявки до заказа</text>
+<text x="46" y="151" font-size="19" fill="#596B59">Один запрос. Готовая закупка.</text>
+<rect x="44" y="187" width="358" height="308" rx="8" fill="#FFFFFF" stroke="#D7E0D3"/>
+<text x="65" y="218" font-size="13" font-weight="700" fill="#73916D">01</text>
+<text x="65" y="255" font-size="28" font-weight="700" fill="#263D2D">Заявка</text>
+<rect x="65" y="278" width="316" height="145" rx="6" fill="#E6EDE2"/>
+<g font-size="19" font-weight="600" fill="#263D2D"><text x="79" y="309">10 л молока 3,2%</text><text x="79" y="340">2 кг масла 82,5%</text><text x="79" y="371">3 кг муки в/с</text></g>
+<text x="79" y="399" font-size="13" fill="#596B59">Сообщение от кухни</text>
+<text x="65" y="463" font-size="15" fill="#596B59">Обычный русский язык</text>
+<path d="M392 342h28l-8 -8m8 8l-8 8" stroke="#799A75" stroke-width="2.5" fill="none"/>
+<rect x="421" y="187" width="358" height="308" rx="8" fill="#FFFFFF" stroke="#D7E0D3"/>
+<text x="442" y="218" font-size="13" font-weight="700" fill="#73916D">02</text>
+<text x="442" y="255" font-size="28" font-weight="700" fill="#263D2D">Проверка</text>
+<rect x="442" y="278" width="316" height="145" rx="6" fill="#F1F5EF"/>
+<text x="456" y="310" font-size="20" font-weight="700" fill="#263D2D">50 предложений</text>
+<text x="456" y="341" font-size="20" font-weight="700" fill="#263D2D">5 поставщиков</text>
+<text x="456" y="370" font-size="15" fill="#596B59">Фасовки, остатки, доставка</text>
+<text x="456" y="399" font-size="15" fill="#596B59">Минимальная сумма заказа</text>
+<text x="442" y="463" font-size="15" fill="#596B59">Поиск допустимой корзины</text>
+<path d="M769 342h28l-8 -8m8 8l-8 8" stroke="#799A75" stroke-width="2.5" fill="none"/>
+<rect x="798" y="187" width="358" height="308" rx="8" fill="#263D2D"/>
+<text x="819" y="218" font-size="13" font-weight="700" fill="#A8C7A0">03</text>
+<text x="819" y="255" font-size="28" font-weight="700" fill="#F2F7EC">Результат</text>
+<text x="819" y="323" font-size="52" font-weight="700" fill="#F2F7EC">3 464 ₽</text>
+<text x="821" y="352" font-size="18" font-weight="600" fill="#A8C7A0">включая доставку 300 ₽</text>
+<path d="M819 368H1135" stroke="#678165" fill="none"/>
+<g font-size="16" fill="#DAE6D5"><text x="819" y="393">P012 · 12 л молока</text><text x="819" y="419">P022 · 2 кг масла</text><text x="819" y="445">P031 · 4 кг муки</text></g>
+<text x="819" y="474" font-size="12" fill="#A8C7A0">Излишек: 2 л молока и 1 кг муки</text>
+<text x="44" y="523" font-size="11" font-weight="600" letter-spacing="1.2" fill="#596B59">ПРИМЕР ОБЩЕЙ КОРЗИНЫ · ДАННЫЕ КАТАЛОГА</text>
+</g></svg>
