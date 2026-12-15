@@ -1,8 +1,8 @@
 # АвтоСнаб AI
 
-[![Смотреть демонстрацию АвтоСнаб AI — 90 секунд](https://quiet-comet-99e90332.space.sea-ailab.ru/cover.png)](https://quiet-comet-99e90332.space.sea-ailab.ru/)
+[![Смотреть конкурсную видеодемонстрацию АвтоСнаб AI](https://quiet-comet-99e90332.space.sea-ailab.ru/cover.png)](https://quiet-comet-99e90332.space.sea-ailab.ru/)
 
-[Смотреть видео · 01:30](https://quiet-comet-99e90332.space.sea-ailab.ru/) · [Начать закупку без регистрации](https://autosnab-ai.ru/app)
+[Смотреть видеодемонстрацию](https://quiet-comet-99e90332.space.sea-ailab.ru/) · [Начать закупку без регистрации](https://autosnab-ai.ru/app) · [Резервное демо](https://autosnab-ai-account-pdn3.onrender.com/app)
 
 **Закупки ресторана — от сообщения шеф-повара до готовой корзины.**
 
