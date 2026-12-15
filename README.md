@@ -8,7 +8,7 @@
 
 [**Открыть новый сайт АвтоСнаб AI →**](https://autosnab-scroll-preview.onrender.com/) · [Рабочий кабинет с PostgreSQL и LLM](https://autosnab-ai-account-pdn3.onrender.com/) · [Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
 
-[![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic.webp)](https://autosnab-scroll-preview.onrender.com/)
+[![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic-clean.webp)](https://autosnab-scroll-preview.onrender.com/)
 
 [Оригинальная анимация Blender — Full HD, 30 FPS](frontend/public/motion/Autosnab_FHD_30fps.mp4)
 
