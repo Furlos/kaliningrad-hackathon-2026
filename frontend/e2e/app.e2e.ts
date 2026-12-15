@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 async function openApp(page: Page) {
   await page.goto('/app');
   await expect(page.getByRole('heading', { name: 'Рабочая область закупки' })).toBeVisible();
-  await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
+  await expect(page.getByText(process.env.PLAYWRIGHT_BASE_URL ? /AI-маршрутизатор · [1-9]\d* настроено/i : /Backend · rules|Backend API · rules/i).first()).toBeVisible();
 }
 
 async function navigate(page: Page, section: string) {
