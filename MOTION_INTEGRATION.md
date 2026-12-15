@@ -12,3 +12,6 @@ Six normalized stops: 0 / .20 / .43 / .65 / .82 / 1. Corresponding 360-frame key
 - Put files under frontend/public/motion/frames/ and edit manifest.json (enabled: true). Validate numbering and count first. Do not set enabled until all assets exist. Current manifest deliberately disabled.
 - Optional sequence player loads four requests at a time, keeps 22 decoded bitmaps, disposes cache off-page, restores procedural scene on a missing frame. WebP must be tested with real files. Rendering currently uses procedural Three.js, not Astra animation.
 - No audio on scroll. The promotional film is separate. Don't add vendor or product claims not represented in official catalog.
+
+## Actual Astra render (2026-12-15)
+The uploaded 1920×1080, 30 FPS, 15-second MP4 is stored at `frontend/public/motion/Autosnab_FHD_30fps.mp4`. The scroll stage now seeks this local silent video in both directions. The original procedural renderer remains visible until video decode succeeds and is restored on errors. The frame-sequence manifest stays disabled; no WebP frames are required. The Node static handler streams MP4 and supports HTTP byte ranges. Chapter timing currently uses normalized progress; visual synchronization and seek latency must be reviewed on the deployed preview. If a browser cannot decode H.264, the procedural fallback remains available. No production branch changes.

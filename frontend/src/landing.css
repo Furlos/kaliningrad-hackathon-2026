@@ -68,3 +68,8 @@
 @media(prefers-reduced-motion:reduce){.story-copy-change,.story-receipt,.story-metric{animation:none!important}}
 
 .story-reduced .story-sticky{min-height:0;height:auto}.story-reduced .story-inner{min-height:clamp(450px,70vh,780px)}@media(max-width:760px){.story-reduced .story-inner{min-height:0}.story-reduced .story-visual{min-height:320px;flex:auto;height:320px}}
+
+/* Astra's actual Blender render replaces the procedural stage once decoded. */
+.story-scene .blender-scroll-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;z-index:2;visibility:hidden;pointer-events:none}
+.story-scene[data-media="video"] .blender-scroll-video{visibility:visible}
+.story-visual:has(.story-scene[data-media="video"]) .story-orbit{opacity:0}

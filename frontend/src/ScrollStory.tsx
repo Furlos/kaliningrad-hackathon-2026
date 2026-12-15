@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {mountFrameSequence} from './frameSequence';
+import {mountVideoScrub} from './videoScrub';
 const chapters=[
  {at:0,tag:'01 / ЗАКУПКА',title:'Закупка.',em:'Без рутины.',text:'От списка шеф-повара до рассчитанной корзины. АвтоСнаб AI подбирает товары, проверяет остатки и считает полную стоимость.',note:'Без регистрации · Реальный каталог',scene:'ПРОДУКТЫ / АВТОСНАБ',metric:'',detail:''},
  {at:.20,tag:'02 / ПОДБОР',title:'От слов',em:'к товарам.',text:'Опишите потребность привычным языком. Система разделит заявку на позиции и проверит обязательные характеристики.',note:'Количество · Фасовка · Характеристики',scene:'КАТЕГОРИИ / ПОДБОР',metric:'10',detail:'категорий в каталоге'},
@@ -19,7 +20,7 @@ export default function ScrollStory(){
   void import('./scene.mjs').then(({mountSupplyScene})=>{if(alive)try{stop=mountSupplyScene(el);}catch{el.dataset.scene='fallback';}}).catch(()=>{el.dataset.scene='fallback';});
   return()=>{alive=false;stop?.();};
  },[]);
- useEffect(()=>{const el=visual.current;if(!el)return;return mountFrameSequence(el,()=>progress.current);},[]);
+ useEffect(()=>{const el=visual.current;if(!el)return;return mountVideoScrub(el,()=>progress.current,()=>mountFrameSequence(el,()=>progress.current));},[]);
  useEffect(()=>{let raf=0;const update=()=>{raf=0;const a=track.current,b=stage.current;if(!a||!b)return;const nav=document.querySelector<HTMLElement>('.landing-nav')?.offsetHeight??82;
   const p=reduced?chapters[manual].at:clamp((nav-a.getBoundingClientRect().top)/Math.max(1,a.offsetHeight-b.offsetHeight));
   progress.current=p;a.dataset.progress=p.toFixed(4);a.dataset.chapter=String(chapterAt(p));if(visual.current)visual.current.dataset.progress=String(p);if(meter.current)meter.current.style.transform='scaleX('+p+')';setChapter(chapterAt(p));

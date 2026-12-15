@@ -31,3 +31,28 @@ test('scroll story follows scroll in both directions and can be skipped',async({
 test('reduced motion uses direct chapter controls',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');await page.getByRole('button',{name:/Этап 3:/}).click();await expect(page.getByRole('heading',{name:'Свежесть в деталях.'})).toBeVisible();await page.getByRole('button',{name:/Этап 1:/}).click();await expect(page.getByRole('heading',{name:'Закупка. Без рутины.'})).toBeVisible();
 });
+
+test('Blender MP4 is served with byte ranges', async ({request})=>{
+ const url='/motion/Autosnab_FHD_30fps.mp4';
+ const head=await request.head(url);expect(head.status()).toBe(200);
+ expect(head.headers()['content-type']).toContain('video/mp4');
+ expect(head.headers()['accept-ranges']).toBe('bytes');
+ const size=Number(head.headers()['content-length']);expect(size).toBeGreaterThan(1000000);
+ const range=await request.get(url,{headers:{Range:'bytes=0-31'}});
+ expect(range.status()).toBe(206);expect(range.headers()['content-range']).toBe('bytes 0-31/'+size);
+ expect((await range.body()).length).toBe(32);
+ const invalid=await request.get(url,{headers:{Range:'bytes='+size+'-'}});
+ expect(invalid.status()).toBe(416);
+});
+test('Blender render seeks forward and backward without autoplay',async({page})=>{
+ await page.goto('/');
+ const supported=await page.evaluate(()=>Boolean(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')));
+ test.skip(!supported,'Browser build lacks H.264 decoding');
+ const scene=page.locator('.story-scene');
+ await expect(scene).toHaveAttribute('data-media','video',{timeout:30000});
+ await page.getByRole('button',{name:/Этап 5:/}).click();
+ await expect.poll(async()=>Number(await scene.getAttribute('data-video-time')),{timeout:15000}).toBeGreaterThan(11);
+ await page.getByRole('button',{name:/Этап 2:/}).click();
+ await expect.poll(async()=>Number(await scene.getAttribute('data-video-time')),{timeout:15000}).toBeLessThan(4);
+ expect(await scene.locator('video').evaluate(v=>(v as HTMLVideoElement).paused&&(v as HTMLVideoElement).muted)).toBeTruthy();
+});
