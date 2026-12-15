@@ -58,7 +58,9 @@ export function stripPackSizes(text) {
 }
 
 export function parseQuantity(text) {
-  const normalized = stripPackSizes(normalizeNumberWords(normalizeText(text)));
+  // Keep clause boundaries: "в бутылке, 2 л" is a demand, not a 2 l pack.
+  const separated=text.replace(/(?<!\d)[,;:]|[,;:](?!\d)/gu,' . ');
+  const normalized = stripPackSizes(normalizeNumberWords(normalizeText(separated)));
   const after = normalized.match(afterNumber);
   const before = after ? null : normalized.match(beforeNumber);
   if (!after && !before) return null;

@@ -19,6 +19,10 @@ function cardinal(text){
 }
 export function normalizeNumberWords(input){
  input=input.replace(/(?<![\p{L}\p{N}])(десяти|двадцати|тридцати|сорока|пятидесяти|шестидесяти|семидесяти|восьмидесяти|девяноста)процентн\p{L}*/gu,(_,n)=>({десяти:10,двадцати:20,тридцати:30,сорока:40,пятидесяти:50,шестидесяти:60,семидесяти:70,восьмидесяти:80,девяноста:90})[n]+'%');
+ input=input.replace(/(?<![\p{L}\p{N}.])(\d+)\s+с половиной(?![\p{L}])/gu,(_,v)=>String(Number(v)+0.5));
+ input=input.replace(/(?<![\p{L}\p{N}])пол\s*кило(?:грамма)?(?![\p{L}])/gu,'0.5 кг');
+ input=input.replace(/(?<![\p{L}\p{N}.])(\d+)\s+дюжин(?:а|ы|у)?(?![\p{L}])/gu,(_,v)=>String(Number(v)*12)+' шт');
+ input=input.replace(new RegExp('(?<![\\p{L}\\p{N}])('+token+'(?:\\s+'+token+')*)\\s+дюжин(?:а|ы|у)?(?![\\p{L}])','gu'),(all,phrase)=>{const v=cardinal(phrase);return Number.isFinite(v)&&v>0?String(v*12)+' шт':all;});
  // A dozen is a count, not a package size unless explicitly qualified.
  input=input.replace(/(?<![\p{L}\p{N}.])(\d+(?:\.\d+)?)\s+десятк(?:а|ов|и)?(?![\p{L}])/gu,(_,n)=>String(Number(n)*10)+' шт');
  input=input.replace(new RegExp('(?<![\\p{L}\\p{N}])('+token+'(?:\\s+'+token+')*)\\s+десятк(?:а|ов|и)?(?![\\p{L}])','gu'),(all,phrase)=>{const n=cardinal(phrase);return Number.isFinite(n)&&n>=0?String(n*10)+' шт':all;});

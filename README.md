@@ -28,30 +28,6 @@
 
 ![Расчёт закупки АвтоСнаб AI](docs/media/intro.svg)
 
-## Быстрый запуск
-
-**Для жюри — без ключей LLM и без регистрации.** Нужен Node.js 24+; Python 3.9+ — только для запуска официального оценщика. Установка npm-зависимостей требует доступ к npm или локальный кеш.
-
-```bash
-git clone --branch main https://github.com/Furlos/kaliningrad-hackathon-2026.git
-cd kaliningrad-hackathon-2026
-npm install
-npm run build:judge
-npm run start:judge
-```
-
-Откройте **http://127.0.0.1:8787** (рабочая область: **http://127.0.0.1:8787/app**). Используется реальный локальный backend, RulesProvider и отдельная SQLite `data/judge-accounts.sqlite`. Для этого режима не нужен `.env`, внешний API или PostgreSQL. При наличии FFmpeg видео оптимизируется; без FFmpeg используется исходный ролик, без обязательной установки дополнительных медиа-инструментов. Для публичного хостинга используйте обычные `npm run build`, `npm start` и PostgreSQL по [DEPLOYMENT.md](DEPLOYMENT.md).
-
-### Автоматическая проверка (конкурсный JSON)
-
-```bash
-npm run judge:check
-npm run judge -- materials/examples.json submission.json
-python materials/evaluate.py materials/example_answers.json submission.json
-```
-
-Для закрытого набора вместо `materials/examples.json` передайте путь к файлу организатора. `npm run judge` использует только каталог и алгоритм, не читает эталоны, не вызывает LLM; на входе массив запросов, на выходе массив записей с семью обязательными полями. Доставка и минимальный заказ не учитываются в обязательном сценарии; общая корзина — отдельный дополнительный сценарий. [Полная инструкция жюри и соответствие кейсу](JUDGE.md).
-
 ## Возможности
 
 **Бизнес-эффект.** Закупщик тратит меньше времени на сверку прайсов и ручной подсчёт упаковок. Сервис сравнивает допустимые корзины с учётом доставки и минимальных заказов, помогает избежать лишних расходов и показывает излишки до закупки.
@@ -93,6 +69,30 @@ LLM извлекает смысл запроса, backend валидирует �
 [CI: backend, frontend и оценщик](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49522524003) · [Desktop/mobile E2E](https://github.com/Furlos/kaliningrad-hackathon-2026/actions/runs/49522524142)
 
 Это результаты открытого набора и регрессий, не закрытая конкурсная оценка и не измерение точности LLM. [Методика, ограничения и статус публичных проверок](TESTING.md).
+
+## Быстрый запуск
+
+**Для жюри — без ключей LLM и без регистрации.** Нужен Node.js 24+; Python 3.9+ — только для запуска официального оценщика. Установка npm-зависимостей требует доступ к npm или локальный кеш.
+
+```bash
+git clone --branch main https://github.com/Furlos/kaliningrad-hackathon-2026.git
+cd kaliningrad-hackathon-2026
+npm install
+npm run build:judge
+npm run start:judge
+```
+
+Откройте **http://127.0.0.1:8787** (рабочая область: **http://127.0.0.1:8787/app**). Локальный режим не требует API-ключей или внешней БД. [Подробности окружения и видеоресурсов](DEPLOYMENT.md).
+
+### Автоматическая проверка (конкурсный JSON)
+
+```bash
+npm run judge:check
+npm run judge -- materials/examples.json submission.json
+python materials/evaluate.py materials/example_answers.json submission.json
+```
+
+Для закрытого набора вместо `materials/examples.json` передайте путь к файлу организатора. `npm run judge` использует только каталог и алгоритм, не читает эталоны, не вызывает LLM; на входе массив запросов, на выходе массив записей с семью обязательными полями. Доставка и минимальный заказ не учитываются в обязательном сценарии; общая корзина — отдельный дополнительный сценарий. [Полная инструкция жюри и соответствие кейсу](JUDGE.md).
 
 ## Структура репозитория
 

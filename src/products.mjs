@@ -190,7 +190,7 @@ const CATALOG_WORD = {
 };
 const REQUEST_WORD = /^(?:нуж|надо|хоч|закаж|закуп|покуп|подб|возьм|привез|отмер|дай|давай|сдел|постав|пожалуй|прос|треб|ищ|необход|исключ|разреш|допуск|допуст|нельз|можно|только|строго|именно|люб|обыч|настоящ|свобод|подход|размер|фасов|пач|упаков|короб|меш|ящик|лоток|бутыл|канистр|штук|литр|килограмм|грамм|процент|жирност|категор|сорт|перв|нулев|полк|монолит|парт|блок|отдельн|мелк|крупн|замен|взамен|суммар|сумм|дешев|дорог|налич|остат|объем|вес|колич|достат|нехват|год|рассматр|предлаг|подмен|бер|брат|пицц|вариант|вчера|сегодня|завтра|еще|общ|всего)/u;
 const COMMON_WORDS = new Set(['г','кг','л','мл','шт','kg','g','l','ml','pcs','в','на','для','по','с','со','без','от','до','к','у','из','и','или','а','но','не','ни','нет','да','как','если','при','это','его','ее','их','так','вот','x','c','с','вс','1','2']);
-function unfamiliarAdjacentModifiers(text,category) {
+function unfamiliarRequestModifiers(text,category) {
   const head=PRODUCT_HEAD[category], word=CATALOG_WORD[category];
   if (!head || !word) return [];
   const tokens=normalizeNumberWords(normalizeText(text)).split(/\s+/u);
@@ -201,6 +201,18 @@ function unfamiliarAdjacentModifiers(text,category) {
     const prev=tokens[i-1],next=tokens[i+1];
     if(!known(prev)&&/(?:ый|ий|ая|яя|ое|ее|ые|ие|ого|его|ому|ему|ую|юю|ой|ей|ых|их|ым|им)$/u.test(prev))unknown.push(prev);
     if(!known(next)&&/^\p{L}+$/u.test(next))unknown.push(next);
+  }
+  // Context before the product is commonly a purpose ("на банкет").
+  // After the product, check unaccounted descriptions anywhere in the
+  // request, including composition, packaging and preparation phrases.
+  const descriptiveStart=tokens.findIndex(t=>head.test(t)||word.test(t));
+  const nonConstraints=/^(?:пожирнее|постнее|остальн|хотим|килограммов|литров|граммов|примес|десятк|дюжин|настоящ|достаточн|важн|принципиальн|услови|парт|налич|половин|отсутств)/u;
+  const purpose=/^(?:банкет|крем|соус|салат|плов|хачапури|кухн|склад|смен|гарнир|закваск|дегустац|раздач|запас|подач|столов|пицц|варк|фритюр|десерт|каш|грил|тест|меню|закуск)/u;
+  for(let i=descriptiveStart+1;descriptiveStart>=0&&i<tokens.length;i++){
+    const t=tokens[i], prev=tokens[i-1];
+    if(known(t)||nonConstraints.test(t)||purpose.test(t))continue;
+    if(/^(?:[а-я]+)(?:ый|ий|ая|яя|ое|ее|ые|ие|ого|его|ому|ему|ую|юю|ой|ей|ых|их|ым|им)$/u.test(t))unknown.push(t);
+    if(['с','со','без','на','в','из'].includes(prev)&&/^\p{L}+$/u.test(t))unknown.push(t);
   }
   return [...new Set(unknown)];
 }
@@ -221,7 +233,7 @@ export function extractRequestSemantics(text) {
   for (const pattern of [...ADDITIONAL_UNVERIFIED, ...(EXTRA_VARIANTS[category] ?? [])]) {
     if (pattern.test(normalized)) unresolvedConstraints.push('unverified_attribute:' + pattern.source);
   }
-  for(const token of unfamiliarAdjacentModifiers(local.positiveText,category)) unresolvedConstraints.push('unknown_adjacent_modifier:'+token);
+  for(const token of unfamiliarRequestModifiers(local.positiveText,category)) unresolvedConstraints.push('unverified_request_modifier:'+token);
   const packConstraint = parsePackConstraint(local.positiveText);
   if (packConstraint?.ambiguous) unresolvedConstraints.push('ambiguous_pack_size');
 
