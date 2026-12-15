@@ -414,7 +414,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
  .nav-item { justify-content:center; padding:0; }
  .assistant { display:flex; }
 }
-@media(max-width:760px) {
+@media(max-width:900px) {
  .app-shell { display:flex; height:100dvh; min-height:0; flex-direction:column; overflow:hidden; }
  .sidebar { position:relative; z-index:21; flex:0 0 55px; height:55px; flex-direction:row; justify-content:flex-start; padding:7px 14px; border-right:0; border-bottom:1px solid var(--line); }
  .mobile-only { display:inline-flex; }
@@ -503,3 +503,23 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .account-loading{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center;background:var(--surface);}
 .account-form{display:grid;gap:12px}.account-form p{margin:0;line-height:1.55}.account-tabs{display:flex;gap:8px}.account-state{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:var(--olive-soft-2);border-radius:6px}.account-state span,.save-status{font-size:11px;color:var(--muted);white-space:nowrap}.account-form .settings-form{margin:0}
 @media(max-width:700px){.topbar-right .save-status{display:none}.account-state{flex-wrap:wrap}}
+
+@media(max-width:900px){
+ .functional-shell .topbar{gap:8px;min-height:48px}
+ .functional-shell .breadcrumb .studio-home,.functional-shell .crumb-sep{display:none}
+ .functional-shell .breadcrumb{font-size:12px;min-width:0;white-space:nowrap;overflow:hidden}
+ .functional-shell .breadcrumb span:last-child{overflow:hidden;text-overflow:ellipsis}
+ .functional-shell .topbar-right{min-width:0;flex-wrap:wrap;justify-content:flex-end;row-gap:2px!important}
+ .functional-shell .topbar-right .text-button{font-size:11px;min-height:32px}
+ .functional-shell .api-chip{max-width:132px;padding:5px;font-size:9px;white-space:nowrap;display:block}
+ .functional-shell .topbar:has(.danger){flex-basis:auto;min-height:64px}
+ .functional-shell .topbar-right:has(.danger) .api-chip{display:none}
+ .functional-shell .main-scroll{scroll-padding-bottom:72px}
+ .functional-shell .content-wrap{padding-bottom:80px}
+}
+@media(min-width:601px) and (max-width:900px){
+ .functional-shell .content-wrap{padding:24px 26px 82px}
+ .functional-shell .page-heading h1{font-size:30px}
+ .functional-shell .page-heading p{max-width:38em}
+ .functional-shell .api-chip{max-width:220px;font-size:11px}
+}
