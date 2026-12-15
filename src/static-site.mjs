@@ -8,7 +8,7 @@ export async function serveFrontend(req,res,url,dir){
  if(path!==dir&&!path.startsWith(dir+sep))return false;
  try{if(!(await stat(path)).isFile())path=resolve(dir,'index.html');}catch{if(extname(path))return false;path=resolve(dir,'index.html');}
  const ext=extname(path);
- const headers={'content-type':types[ext]??'application/octet-stream','cache-control':url.pathname.startsWith('/assets/')?'public,max-age=31536000,immutable':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin'};
+ const headers={'content-type':types[ext]??'application/octet-stream','cache-control':(url.pathname.startsWith('/assets/')||url.pathname==='/motion/autosnab-scrub-hd-v2.mp4')?'public,max-age=31536000,immutable':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin'};
  try{
   if(ext==='.mp4'){
    const {size}=await stat(path);

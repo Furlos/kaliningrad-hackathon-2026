@@ -75,3 +75,5 @@
 .story-visual:has(.story-scene[data-media="video"]) .story-orbit{opacity:0}
 
 .feature-art .catalog-render{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:3;display:block}.feature-art .catalog-render[hidden]{display:none}
+
+.story-scene .blender-scroll-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;z-index:2;visibility:hidden;pointer-events:none}.story-scene[data-poster-ready="true"]:not([data-media="video"]) .blender-scroll-poster{visibility:visible}.story-scene[data-poster-ready="true"]:not([data-media="video"]) canvas{visibility:hidden}.story-visual:has(.story-scene[data-poster-ready="true"]) .story-orbit{opacity:0}

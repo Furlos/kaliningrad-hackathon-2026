@@ -33,10 +33,11 @@ test('reduced motion uses direct chapter controls',async({page})=>{
 });
 
 test('Blender MP4 is served with byte ranges', async ({request})=>{
- const url='/motion/autosnab-scrub.mp4';
+ const url='/motion/autosnab-scrub-hd-v2.mp4';
  const head=await request.head(url);expect(head.status()).toBe(200);
  expect(head.headers()['content-type']).toContain('video/mp4');
  expect(head.headers()['accept-ranges']).toBe('bytes');
+ expect(head.headers()['cache-control']).toContain('immutable');
  const size=Number(head.headers()['content-length']);expect(size).toBeGreaterThan(1000000);
  const range=await request.get(url,{headers:{Range:'bytes=0-31'}});
  expect(range.status()).toBe(206);expect(range.headers()['content-range']).toBe('bytes 0-31/'+size);
@@ -49,7 +50,9 @@ test('Blender render seeks forward and backward without autoplay',async({page})=
  const supported=await page.evaluate(()=>Boolean(document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')));
  test.skip(!supported,'Browser build lacks H.264 decoding');
  const scene=page.locator('.story-scene');
+ await expect(scene).toHaveAttribute('data-preload','complete',{timeout:30000});
  await expect(scene).toHaveAttribute('data-media','video',{timeout:30000});
+ expect(await scene.locator('video').evaluate(v=>(v as HTMLVideoElement).currentSrc.startsWith('blob:'))).toBeTruthy();
  await page.getByRole('button',{name:/Этап 5:/}).click();
  await expect.poll(async()=>Number(await scene.getAttribute('data-video-time')),{timeout:15000}).toBeGreaterThan(11);
  await page.getByRole('button',{name:/Этап 2:/}).click();

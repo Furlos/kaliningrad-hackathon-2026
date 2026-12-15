@@ -1,4 +1,4 @@
-// All-intra 720p derivative of the original Full HD render. Each frame is independently decodable.
+// HD scrub video: short GOP and complete local preload before interactive seeking.
 export function mountVideoScrub(host: HTMLElement, getProgress: () => number, fallback: () => () => void) {
  const video = document.createElement('video');
  video.className = 'blender-scroll-video';
@@ -9,6 +9,15 @@ export function mountVideoScrub(host: HTMLElement, getProgress: () => number, fa
  const reduced = matchMedia('(prefers-reduced-motion: reduce), (max-width:760px) and (max-height:650px)');
  let disposed=false, failed=false, visible=true, raf=0, shown=-1, requested=-1, last=0, position=0, initialized=false;
  let stopFallback: (() => void) | undefined;
+ const controller=new AbortController();
+ const url='/motion/autosnab-scrub-hd-v2.mp4';
+ let localUrl:string|undefined, triedDirect=false;
+ const poster=document.createElement('img');poster.className='blender-scroll-poster';poster.alt='';
+ poster.addEventListener('load',()=>{if(!disposed&&!failed)host.dataset.posterReady='true';});
+ poster.src='/motion/hero-poster.jpg';
+ const release=()=>{if(localUrl){URL.revokeObjectURL(localUrl);localUrl=undefined;}};
+ const direct=()=>{if(disposed||failed)return;triedDirect=true;host.dataset.preload='stream';video.src=url;schedule();};
+ const mediaError=()=>{if(localUrl&&!triedDirect){release();direct();}else fail();};
  const cancel=()=>{if(raf)cancelAnimationFrame(raf);raf=0;last=0;};
  const show=()=>{
   if(disposed||failed||video.readyState<2||video.seeking)return;
@@ -18,7 +27,7 @@ export function mountVideoScrub(host: HTMLElement, getProgress: () => number, fa
  };
  const fail=()=>{
   if(disposed||failed)return;
-  failed=true;cancel();observer?.disconnect();video.remove();video.removeAttribute('src');video.load();
+  failed=true;controller.abort();cancel();observer?.disconnect();video.remove();video.removeAttribute('src');video.load();release();poster.remove();delete host.dataset.posterReady;delete host.dataset.preload;
   delete host.dataset.renderer;delete host.dataset.media;delete host.dataset.videoTime;
   stopFallback=fallback();
  };
@@ -46,8 +55,22 @@ export function mountVideoScrub(host: HTMLElement, getProgress: () => number, fa
  });
  video.addEventListener('loadeddata',show);
  video.addEventListener('seeked',()=>{show();schedule();});
- video.addEventListener('error',fail);
- host.appendChild(video);observer?.observe(host);
- video.src='/motion/autosnab-scrub.mp4';schedule();
- return ()=>{disposed=true;cancel();observer?.disconnect();video.removeEventListener('error',fail);video.remove();video.removeAttribute('src');video.load();stopFallback?.();delete host.dataset.renderer;delete host.dataset.media;delete host.dataset.videoTime;};
+ video.addEventListener('error',mediaError);
+ host.append(poster,video);observer?.observe(host);
+ host.dataset.preload='loading';
+ const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
+ if(connection?.saveData){direct();}
+ else void (async()=>{
+  try{
+   const response=await fetch(url,{signal:controller.signal,cache:'force-cache'});
+   if(!response.ok)throw new Error('Motion download failed');
+   const blob=await response.blob();
+   if(disposed||failed)return;
+   if(!blob.size)throw new Error('Empty motion video');
+   localUrl=URL.createObjectURL(blob);
+   host.dataset.preload='complete';
+   video.src=localUrl;schedule();
+  }catch{if(!disposed&&!failed)direct();}
+ })();
+ return ()=>{disposed=true;controller.abort();cancel();observer?.disconnect();video.removeEventListener('error',mediaError);video.remove();video.removeAttribute('src');video.load();release();poster.remove();delete host.dataset.posterReady;delete host.dataset.preload;stopFallback?.();delete host.dataset.renderer;delete host.dataset.media;delete host.dataset.videoTime;};
 }

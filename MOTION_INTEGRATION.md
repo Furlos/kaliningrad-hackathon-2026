@@ -18,3 +18,6 @@ The uploaded 1920×1080, 30 FPS, 15-second MP4 is stored at `frontend/public/mot
 
 ## Scrub optimization
 The master MP4 is kept unchanged. The frontend postbuild generates a 1280×720 30 FPS all-intra H.264 derivative, faststart, CRF 22, and a poster and product crop from the same source. The browser coalesces seeks and uses 45 ms damping (disabled in reduced-motion mode). No direct playback or audio. A missing optimized video uses the existing procedural fallback. Build uses system FFmpeg or a pinned npm installer when unavailable.
+
+## HD preload (v2)
+The uploaded HD MP4 is now preferred, with the original FHD kept as master and source of catalog crop. A short three-frame GOP at 30 FPS limits decoding work while reducing bandwidth versus all-intra. The versioned derivative is fetched once into a local Blob before scrubbing and is HTTP-cacheable for return visits; the poster is displayed during preload. Save-Data and preload failure use normal range streaming. If video cannot decode, the existing fallback remains. Bump the versioned filename on any future encoding or source change. No scroll locking. Actual smoothness depends on browser decoding speed and must be checked on the deployed preview.
