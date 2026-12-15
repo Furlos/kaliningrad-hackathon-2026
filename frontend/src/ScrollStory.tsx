@@ -1,5 +1,4 @@
 import {useEffect,useRef,useState} from 'react';
-import {mountFrameSequence} from './frameSequence';
 import {mountVideoScrub} from './videoScrub';
 const chapters=[
  {at:0,tag:'01 / ЗАКУПКА',title:'Закупка.',em:'Без рутины.',text:'От списка шеф-повара до рассчитанной корзины. АвтоСнаб AI подбирает товары, проверяет остатки и считает полную стоимость.',note:'Без регистрации · Реальный каталог',scene:'ПРОДУКТЫ / АВТОСНАБ',metric:'',detail:''},
@@ -16,14 +15,10 @@ export default function ScrollStory(){
  const progress=useRef(0);const [chapter,setChapter]=useState(0),[reduced,setReduced]=useState(()=>matchMedia('(prefers-reduced-motion: reduce), (max-width:760px) and (max-height:650px)').matches),[manual,setManual]=useState(0);
  const selected=reduced?manual:chapter,c=chapters[selected];
  useEffect(()=>{const q=matchMedia('(prefers-reduced-motion: reduce), (max-width:760px) and (max-height:650px)');const cb=()=>setReduced(q.matches);q.addEventListener('change',cb);return()=>q.removeEventListener('change',cb);},[]);
- useEffect(()=>{const el=visual.current;if(!el)return;let alive=true,stop:(()=>void)|undefined;
-  void import('./scene.mjs').then(({mountSupplyScene})=>{if(alive)try{stop=mountSupplyScene(el);}catch{el.dataset.scene='fallback';}}).catch(()=>{el.dataset.scene='fallback';});
-  return()=>{alive=false;stop?.();};
- },[]);
- useEffect(()=>{const el=visual.current;if(!el)return;return mountVideoScrub(el,()=>progress.current,()=>mountFrameSequence(el,()=>progress.current));},[]);
+ useEffect(()=>{const el=visual.current;if(!el)return;return mountVideoScrub(el,()=>progress.current);},[reduced]);
  useEffect(()=>{let raf=0;const update=()=>{raf=0;const a=track.current,b=stage.current;if(!a||!b)return;const nav=document.querySelector<HTMLElement>('.landing-nav')?.offsetHeight??82;
   const p=reduced?chapters[manual].at:clamp((nav-a.getBoundingClientRect().top)/Math.max(1,a.offsetHeight-b.offsetHeight));
-  progress.current=p;a.dataset.progress=p.toFixed(4);a.dataset.chapter=String(chapterAt(p));if(visual.current)visual.current.dataset.progress=String(p);if(meter.current)meter.current.style.transform='scaleX('+p+')';setChapter(chapterAt(p));
+  progress.current=p;a.dataset.progress=p.toFixed(4);a.dataset.chapter=String(chapterAt(p));if(visual.current){visual.current.dataset.progress=String(p);visual.current.dispatchEvent(new Event("story-progress"));}if(meter.current)meter.current.style.transform='scaleX('+p+')';setChapter(chapterAt(p));
  };const schedule=()=>{if(!raf)raf=requestAnimationFrame(update);};window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);schedule();return()=>{cancelAnimationFrame(raf);window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);};},[reduced,manual]);
  const go=(i:number)=>{if(reduced){setManual(i);return;}const a=track.current,b=stage.current;if(!a||!b)return;const nav=document.querySelector<HTMLElement>('.landing-nav')?.offsetHeight??82;window.scrollTo({top:window.scrollY+a.getBoundingClientRect().top-nav+(a.offsetHeight-b.offsetHeight)*chapters[i].at,behavior:'smooth'});};
  return <section ref={track} id="story" className={'scroll-story'+(reduced?' story-reduced':'')} data-progress="0" data-chapter="0">
@@ -38,7 +33,7 @@ export default function ScrollStory(){
     <div className={'story-visual scene-chapter-'+selected}>
      <div className="story-orbit" aria-hidden="true"/><div className="story-orbit orbit-inner" aria-hidden="true"/>
      <div className="story-scene-caption">{c.scene}</div>
-     <div ref={visual} className="supply-scene story-scene" data-progress="0" aria-label="Интерактивная композиция продуктов АвтоСнаб"><img className="scene-fallback" src="/supply-fallback.svg" alt="Товары для ресторанной закупки"/></div>
+     <div ref={visual} className="supply-scene story-scene" data-progress="0" aria-label="Интерактивная композиция продуктов АвтоСнаб"></div>
      {c.metric&&<div className="story-metric" key={selected}><strong>{c.metric}</strong><span>{c.detail}</span></div>}
      {selected===5&&<div className="story-receipt"><div className="story-receipt-top"><span>АВТОСНАБ / S3</span><span>РАСЧЁТ</span></div><div>Молоко <b>1 140 ₽</b></div><div>Яйца <b>840 ₽</b></div><div>Доставка <b>0 ₽</b></div><strong>1 980 ₽</strong><small>Излишек: 45 яиц</small></div>}
     </div>
