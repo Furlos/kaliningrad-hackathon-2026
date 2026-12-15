@@ -28,9 +28,9 @@
 .functional-shell .guest-profile{display:flex;align-items:center;gap:8px;width:100%;padding:10px 8px;text-align:left;border:1px solid #d5dacd;border-radius:9px;background:#f8f8ef;cursor:pointer}
 .functional-shell .guest-profile:hover{background:#e0e8d9;border-color:#b6c4ac}.functional-shell .sidebar-rule{display:none}.functional-shell .sidebar-bottom{width:100%;padding-top:12px;border-top:1px solid #d4dace}.functional-shell .guest-avatar{flex:0 0 32px}.functional-shell .guest-copy small{font-size:10px}
 .functional-shell .assistant-title{display:flex;align-items:center;gap:8px}.functional-shell .assistant-icon{display:inline-grid;place-items:center;flex:0 0 25px;width:25px;height:25px;background:#254e3b;border-radius:7px;color:#f5efdd;font-size:15px}.functional-shell .assistant-header{min-height:54px}.functional-shell .assistant-header b{font-size:13px}.functional-shell .chat-message p{font-size:13px;line-height:1.55}.functional-shell .chat-composer textarea{font-size:13px;line-height:1.5}.functional-shell .example-chip{border-radius:7px;font-size:12px;line-height:1.4;padding:9px 10px}.functional-shell .getting-started{border-radius:11px;background:#f6f7ee}.functional-shell .getting-started p{font-size:12px;line-height:1.45}.functional-shell .empty-state{border-radius:11px}.functional-shell .nav-item{font-size:14px}.functional-shell .new-request svg{flex:0 0 16px}.functional-shell .chat-composer{border-radius:10px}.functional-shell .chat-messages{padding-bottom:12px}
-@media(min-width:761px){.functional-shell .assistant-close{display:none}.functional-shell .page-heading p{font-size:13px}.functional-shell .assistant .quick-prompts button{font-size:11px}}
-@media(min-width:761px) and (max-width:1100px){.functional-shell .guest-profile{justify-content:center;padding:6px;border:0;background:transparent}.functional-shell .guest-profile>span:last-child{display:none}}
-@media(max-width:760px){.functional-shell .sidebar:not(.mobile-nav-open) .brand .mobile-only{display:none}.functional-shell .sidebar.mobile-nav-open .brand .mobile-only{display:inline-flex}.functional-shell .new-request span{display:none}.functional-shell .new-request{width:35px;min-width:35px;display:grid;place-items:center}.functional-shell .page-heading p{font-size:12px;line-height:1.4}.functional-shell .metric>span{font-size:10px}.functional-shell .example-chip{font-size:12px}.functional-shell .assistant-header{min-height:49px}.functional-shell .sidebar.mobile-nav-open .guest-profile{display:flex}.functional-shell .sidebar.mobile-nav-open .brand{justify-content:space-between}.functional-shell .studio-wordmark{font-size:21px}}
+@media(min-width:901px){.functional-shell .assistant-close{display:none}.functional-shell .page-heading p{font-size:13px}.functional-shell .assistant .quick-prompts button{font-size:11px}}
+@media(min-width:901px) and (max-width:1100px){.functional-shell .guest-profile{justify-content:center;padding:6px;border:0;background:transparent}.functional-shell .guest-profile>span:last-child{display:none}}
+@media(max-width:900px){.functional-shell .sidebar:not(.mobile-nav-open) .brand .mobile-only{display:none}.functional-shell .sidebar.mobile-nav-open .brand .mobile-only{display:inline-flex}.functional-shell .new-request span{display:none}.functional-shell .new-request{width:35px;min-width:35px;display:grid;place-items:center}.functional-shell .page-heading p{font-size:12px;line-height:1.4}.functional-shell .metric>span{font-size:10px}.functional-shell .example-chip{font-size:12px}.functional-shell .assistant-header{min-height:49px}.functional-shell .sidebar.mobile-nav-open .guest-profile{display:flex}.functional-shell .sidebar.mobile-nav-open .brand{justify-content:space-between}.functional-shell .studio-wordmark{font-size:21px}}
 
 /* Winter edition: navigation remains accessible throughout the landing. */
 .landing{overflow:clip;overflow-clip-margin:0}
@@ -120,4 +120,12 @@
  .story-scene .blender-scroll-video,.story-scene .blender-scroll-poster{object-position:100% 50%}
  .story-copy p{max-width:31em}
  .story-copy .hero-note{font-size:13px}
+}
+
+@media(max-width:900px){
+ .functional-shell .assistant.mobile-open{inset:55px 0 0 auto;z-index:25;width:min(440px,100vw)}
+ .functional-shell .assistant .assistant-close{display:inline-grid;place-items:center;min-height:36px;min-width:36px}
+ .functional-shell .sidebar .studio-wordmark{display:inline}
+ .functional-shell .mobile-chat-trigger{top:8px;bottom:auto;right:12px;min-height:38px;z-index:22;font-size:11px}
+ .functional-shell:has(.mobile-nav-open) .mobile-chat-trigger{display:none}
 }
