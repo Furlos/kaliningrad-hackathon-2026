@@ -40,7 +40,7 @@ test('5 and 30 minute history filters use persisted timestamps and do not delete
  const session=await(await page.request.get('/api/v1/account/session')).json();
  const history=[2,18,45].map(minutes=>({id:'age-'+minutes,kind:'draft',created_at:new Date(Date.now()-minutes*60000).toISOString(),title:'Заявка '+minutes+' минут',message:'Мука',mode:'basket',needs:[],source:'api'}));
  const workspace={mode:'basket',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[{role:'assistant',text:'Тест'}],history,message:'',lastMessage:'',clarification:false};
- const result=await page.request.post('/api/v1/account/save',{data:{ownerId:session.user.id,revision:session.revision,workspace}});expect(result.ok()).toBeTruthy();
+ const result=await page.request.post('/api/v1/account/save',{headers:{Origin:new URL(page.url()).origin},data:{ownerId:session.user.id,revision:session.revision,workspace}});expect(result.ok()).toBeTruthy();
  await page.reload();await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
  const menu=page.getByRole('button',{name:'Открыть меню'});if(await menu.isVisible())await menu.click();
  await page.getByRole('navigation',{name:'Разделы'}).getByRole('button',{name:'История',exact:true}).click();
