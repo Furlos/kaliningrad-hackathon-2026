@@ -1,0 +1,36 @@
+name: Final public QA (bounded)
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: autosnab-final-public-qa
+  cancel-in-progress: false
+jobs:
+  public:
+    if: github.head_ref == 'qa/final-public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Public account checks, desktop and mobile, sequential
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: https://autosnab-ai-account-pdn3.onrender.com
+        run: npx playwright test --config playwright.public.config.ts accounts.e2e.ts --workers=1
+      - name: Save QA artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-public-qa
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: warn
