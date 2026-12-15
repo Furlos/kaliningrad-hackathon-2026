@@ -280,3 +280,15 @@ test('Cloudflare safely canonicalizes numeric strings and Russian unit aliases, 
  assert.equal(fallback.source,'rules-fallback');
  assert.equal(fallback.quantityMicros,750000n);
 });
+
+test('model cannot turn total demand into mandatory packaging',async()=>{
+ const {validateSemanticResponse}=await import('../src/providers/semantic-model.mjs');
+ const text='750 г сливочного масла 82,5%';
+ const sample=full('Масло сливочное',750,'g','сливочного масла','750 г',[{key:'fatPercent',value:'82.5',mode:'require',evidence:'82,5%'}],750,'g','750 г');
+ assert.throws(()=>validateSemanticResponse(sample,{text},'test-model'),/Packaging/);
+ const explicit=text+' в пачках по 180 г';
+ const valid={...sample,packQuantity:180,packEvidence:'в пачках по 180 г'};
+ assert.equal(validateSemanticResponse(valid,{text:explicit},'test-model').packConstraint.quantityMicros,180000n);
+ assert.throws(()=>validateSemanticResponse({...valid,packEvidence:'180 г'},{text:explicit},'test-model'),/Packaging/);
+ assert.equal(validateSemanticResponse({...valid,packQuantity:0,packEvidence:''},{text:explicit},'test-model').packConstraint.quantityMicros,180000n);
+});

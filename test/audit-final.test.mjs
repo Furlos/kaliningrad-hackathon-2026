@@ -65,3 +65,13 @@ test('quantity colloquialisms preserve dimensions',()=>{
  assert.equal(parseQuantity('Масло полкило').quantityMicros,500000n);
  assert.equal(parseQuantity('Молоко в бутылке, 2 л').quantityMicros,2000000n);
 });
+
+test('unsupported container material does not swallow demand without punctuation',async()=>{
+ const text='Молоко 3,2% пастеризованное в стеклянной бутылке 2 л';
+ const quantity=parseQuantity(text);
+ assert.equal(quantity.quantityMicros,2000000n);
+ assert.equal(quantity.unit,'l');
+ const actual=await processOne({request_id:'container',text},catalog,rules);
+ assert.equal(actual.status,'no_match');assert.equal(actual.offer_id,null);
+ assert.match(actual.explanation,/характеристик/);
+});
