@@ -10,8 +10,6 @@
 
 [Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
 
-*Подключение нового домена и хостинга: в процессе. [Резервная рабочая версия](https://autosnab-ai-account-pdn3.onrender.com/).*
-
 [![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic-clean.webp)](https://autosnab-ai.ru/)
 
 | **60/60** | **50** | **5** | **12 000** |
