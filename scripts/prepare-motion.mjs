@@ -1,0 +1,25 @@
+import {existsSync,mkdtempSync,mkdirSync,rmSync,statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const src=resolve(root,'frontend/public/motion/Autosnab_FHD_30fps.mp4');
+const dir=resolve(root,'frontend/dist/motion');
+if(!existsSync(src)){console.log('Motion: no source MP4, keeping procedural fallback');process.exit(0);}
+mkdirSync(dir,{recursive:true});
+let ffmpeg='ffmpeg',temp;
+function run(cmd,args){const r=spawnSync(cmd,args,{stdio:'inherit'});if(r.error||r.status!==0)throw new Error(cmd+' failed: '+(r.error?.message??r.status));}
+try{
+ if(spawnSync(ffmpeg,['-version'],{stdio:'ignore'}).status!==0){
+  temp=mkdtempSync(join(tmpdir(),'autosnab-ffmpeg-'));
+  run(process.platform==='win32'?'npm.cmd':'npm',['install','--prefix',temp,'--no-save','--no-package-lock','--no-audit','--no-fund','@ffmpeg-installer/ffmpeg@1.1.0']);
+  ffmpeg=createRequire(join(temp,'package.json'))('@ffmpeg-installer/ffmpeg').path;
+ }
+ const out=join(dir,'autosnab-scrub.mp4');
+ run(ffmpeg,['-hide_banner','-loglevel','error','-y','-i',src,'-vf','scale=1280:720:flags=lanczos','-an','-c:v','libx264','-preset','fast','-crf','22','-g','1','-bf','0','-pix_fmt','yuv420p','-movflags','+faststart','-threads','2',out]);
+ run(ffmpeg,['-hide_banner','-loglevel','error','-y','-i',src,'-frames:v','1','-vf','scale=1280:720:flags=lanczos','-q:v','3',join(dir,'hero-poster.jpg')]);
+ run(ffmpeg,['-hide_banner','-loglevel','error','-y','-ss','3','-i',src,'-frames:v','1','-vf','crop=1360:680:280:0,scale=900:450:flags=lanczos','-q:v','3',join(dir,'catalog-products.jpg')]);
+ console.log('Motion: independently decodable frames, '+Math.round(statSync(out).size/1e6*10)/10+' MB; poster and catalog render ready.');
+}finally{if(temp)rmSync(temp,{recursive:true,force:true});}

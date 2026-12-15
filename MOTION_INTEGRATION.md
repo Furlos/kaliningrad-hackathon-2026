@@ -15,3 +15,6 @@ Six normalized stops: 0 / .20 / .43 / .65 / .82 / 1. Corresponding 360-frame key
 
 ## Actual Astra render (2026-12-15)
 The uploaded 1920×1080, 30 FPS, 15-second MP4 is stored at `frontend/public/motion/Autosnab_FHD_30fps.mp4`. The scroll stage now seeks this local silent video in both directions. The original procedural renderer remains visible until video decode succeeds and is restored on errors. The frame-sequence manifest stays disabled; no WebP frames are required. The Node static handler streams MP4 and supports HTTP byte ranges. Chapter timing currently uses normalized progress; visual synchronization and seek latency must be reviewed on the deployed preview. If a browser cannot decode H.264, the procedural fallback remains available. No production branch changes.
+
+## Scrub optimization
+The master MP4 is kept unchanged. The frontend postbuild generates a 1280×720 30 FPS all-intra H.264 derivative, faststart, CRF 22, and a poster and product crop from the same source. The browser coalesces seeks and uses 45 ms damping (disabled in reduced-motion mode). No direct playback or audio. A missing optimized video uses the existing procedural fallback. Build uses system FFmpeg or a pinned npm installer when unavailable.

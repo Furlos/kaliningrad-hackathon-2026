@@ -33,7 +33,7 @@ test('reduced motion uses direct chapter controls',async({page})=>{
 });
 
 test('Blender MP4 is served with byte ranges', async ({request})=>{
- const url='/motion/Autosnab_FHD_30fps.mp4';
+ const url='/motion/autosnab-scrub.mp4';
  const head=await request.head(url);expect(head.status()).toBe(200);
  expect(head.headers()['content-type']).toContain('video/mp4');
  expect(head.headers()['accept-ranges']).toBe('bytes');
@@ -56,3 +56,5 @@ test('Blender render seeks forward and backward without autoplay',async({page})=
  await expect.poll(async()=>Number(await scene.getAttribute('data-video-time')),{timeout:15000}).toBeLessThan(4);
  expect(await scene.locator('video').evaluate(v=>(v as HTMLVideoElement).paused&&(v as HTMLVideoElement).muted)).toBeTruthy();
 });
+
+test('catalog uses the Blender product render',async({page})=>{await page.goto('/');const image=page.locator('.feature-milk .catalog-render');await image.scrollIntoViewIfNeeded();await expect.poll(()=>image.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);});
