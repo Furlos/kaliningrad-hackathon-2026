@@ -148,6 +148,63 @@ const UNSUPPORTED_VARIANTS = {
   'Рис': [/басмати|жасмин|арборио|бур\p{L}*|коричнев|дикий|черн\p{L}*|красн\p{L}*/u],
   'Масло растительное': [/кокосов|кунжут|льнян|рапсов|пальмов|кукуруз|авокад|горчич/u],
 };
+
+const ADDITIONAL_UNVERIFIED = [
+  /без\s+(?:сахар|сол|добавок|консервант|красител|стабилизатор)/u,
+  /стерилизован|шоколадн|сгущен|копчен|вялен|маринован|солен|порошков|сублимирован|вакуумн|с\s+кожей/u
+];
+const EXTRA_VARIANTS = {
+  'Молоко': [/топлен|сухо[йе]|коз[льи]|буйвол|без\s+сахар/u],
+  'Масло сливочное': [/шоколад|топлен|с\s+добавк/u],
+  'Мука': [/втор\p{L}*\s+сорт|обойная|цельнозерн|самоподнимающ/u],
+  'Яйца': [/(?<![\p{L}\p{N}])[cс]\s*[23вb](?![\p{L}\p{N}])|высш\p{L}*\s+категори|отборн/u],
+  'Томаты': [/зелен\p{L}*|желт\p{L}*|вялен|сушен|маринован/u],
+  'Курица': [/копчен|жарен|варен|маринован|с\s+кожей|на\s+кости/u],
+  'Сливки': [/сух\p{L}*|сгущен|с\s+сахар/u],
+  'Сыр': [/эмментал|рокфор|грана|маасдам|чечил|копчен|плавлен|терт\p{L}*|нарезк/u],
+  'Масло растительное': [/тыквен|орехов|виноградн|рыжиков|кунжут|арахис|соев/u],
+  'Рис': [/для\s+суши|для\s+ризотто|дроблен|нешлифован/u]
+};
+// A category keyword alone is not evidence that an unrecognized adjoining
+// variant belongs to that category. Treat unfamiliar direct modifiers as
+// unresolved rather than silently discarding them.
+const PRODUCT_HEAD = {
+  'Молоко': /^(?:молок|молочк|напит)/u,
+  'Масло сливочное': /^масл/u, 'Мука': /^мук/u,
+  'Яйца': /^(?:яйц|яиц)/u, 'Томаты': /^(?:томат|помидор)/u,
+  'Курица': /^(?:куриц|грудк|бедр|филе)/u,
+  'Сливки': /^слив(?:к|ок)/u, 'Сыр': /^(?:сыр|моцарелл|сулугуни)/u,
+  'Масло растительное': /^масл/u, 'Рис': /^рис(?:а|у|ом|е)?$/u
+};
+const CATALOG_WORD = {
+  'Молоко': /^(?:молок|молоч|напит|овсян|растительн|коров|ультр|пастериз|безлактоз)/u,
+  'Масло сливочное': /^(?:масл|сливоч|спред|маргарин|растительн|монолит)/u,
+  'Мука': /^(?:мук|пшен|ржан|высш|перв|сорт)/u,
+  'Яйца': /^(?:яйц|яиц|курин|куриц|перепел|перв|нулев|категори|[cс][01]$)/u,
+  'Томаты': /^(?:томат|помидор|черри|свеж|сливк|сливовид|кругл|консерв|резан)/u,
+  'Курица': /^(?:курин|куриц|филе|грудк|бедр|индей|индюш|охлажд|заморож|замороз|кож)/u,
+  'Сливки': /^(?:сливк|сливок|молоч|растительн|взбив|питьев)/u,
+  'Сыр': /^(?:сыр|моцарелл|сулугуни|продукт|рассол|пицц|блок)/u,
+  'Масло растительное': /^(?:масл|растительн|подсолнеч|оливков|раф|нераф)/u,
+  'Рис': /^(?:рис|кругл|длинн|зерн|пропар)/u
+};
+const REQUEST_WORD = /^(?:нуж|надо|хоч|закаж|закуп|покуп|подб|возьм|привез|отмер|дай|давай|сдел|постав|пожалуй|прос|треб|ищ|необход|исключ|разреш|допуск|допуст|нельз|можно|только|строго|именно|люб|обыч|настоящ|свобод|подход|размер|фасов|пач|упаков|короб|меш|ящик|лоток|бутыл|канистр|штук|литр|килограмм|грамм|процент|жирност|категор|сорт|перв|нулев|полк|монолит|парт|блок|отдельн|мелк|крупн|замен|взамен|суммар|сумм|дешев|дорог|налич|остат|объем|вес|колич|достат|нехват|год|рассматр|предлаг|подмен|бер|брат|пицц|вариант|вчера|сегодня|завтра|еще|общ|всего)/u;
+const COMMON_WORDS = new Set(['г','кг','л','мл','шт','kg','g','l','ml','pcs','в','на','для','по','с','со','без','от','до','к','у','из','и','или','а','но','не','ни','нет','да','как','если','при','это','его','ее','их','так','вот','x','c','с','вс','1','2']);
+function unfamiliarAdjacentModifiers(text,category) {
+  const head=PRODUCT_HEAD[category], word=CATALOG_WORD[category];
+  if (!head || !word) return [];
+  const tokens=normalizeNumberWords(normalizeText(text)).split(/\s+/u);
+  const known=t=>!t||COMMON_WORDS.has(t)||/^[\d.%]/u.test(t)||word.test(t)||REQUEST_WORD.test(t);
+  const unknown=[];
+  for(let i=0;i<tokens.length;i++){
+    if(!head.test(tokens[i]))continue;
+    const prev=tokens[i-1],next=tokens[i+1];
+    if(!known(prev)&&/(?:ый|ий|ая|яя|ое|ее|ые|ие|ого|его|ому|ему|ую|юю|ой|ей|ых|их|ым|им)$/u.test(prev))unknown.push(prev);
+    if(!known(next)&&/^\p{L}+$/u.test(next))unknown.push(next);
+  }
+  return [...new Set(unknown)];
+}
+
 export function extractRequestSemantics(text) {
   const normalized = normalizeNumberWords(normalizeText(text));
   const category = detectCategory(positiveCategoryText(text)) ?? detectCategory(normalized);
@@ -161,6 +218,10 @@ export function extractRequestSemantics(text) {
   for (const pattern of UNSUPPORTED_VARIANTS[category] ?? []) {
     if (pattern.test(normalized)) unresolvedConstraints.push('unsupported_product_variant:' + pattern.source);
   }
+  for (const pattern of [...ADDITIONAL_UNVERIFIED, ...(EXTRA_VARIANTS[category] ?? [])]) {
+    if (pattern.test(normalized)) unresolvedConstraints.push('unverified_attribute:' + pattern.source);
+  }
+  for(const token of unfamiliarAdjacentModifiers(local.positiveText,category)) unresolvedConstraints.push('unknown_adjacent_modifier:'+token);
   const packConstraint = parsePackConstraint(local.positiveText);
   if (packConstraint?.ambiguous) unresolvedConstraints.push('ambiguous_pack_size');
 
