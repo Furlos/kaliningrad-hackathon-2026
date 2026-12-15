@@ -6,6 +6,8 @@
 
 [**Открыть сайт**](https://autosnab-ai-account-pdn3.onrender.com/) · [Быстрый запуск](#быстрый-запуск) · [Проверка жюри](JUDGE.md) · [Инструкция для Space](SPACE.md) · [API](API.md)
 
+**Собственный домен:** `autosnab-ai.ru` · **Хостинг:** Рег.ру (перенос в процессе). Пока доступна рабочая версия по ссылке выше.
+
 [![АвтоСнаб AI — кинематографическая анимация Blender](docs/media/autosnab-cinematic-clean.webp)](https://autosnab-ai-account-pdn3.onrender.com/)
 
 | **60/60** | **50** | **5** | **12 000** |
