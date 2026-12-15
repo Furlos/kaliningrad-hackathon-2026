@@ -1,4 +1,4 @@
-# AutoSnab backend API v1
+# API АвтоСнаб AI v1
 
 Base URL in local development: `http://127.0.0.1:8787/api/v1`. The server binds to loopback by default. Keep provider keys on the backend; the frontend must never call the model provider directly.
 
@@ -6,7 +6,7 @@ For browser integration, set `CORS_ORIGIN` to the exact comma-separated frontend
 
 All bodies and responses are JSON. Error body: `{ "error": "invalid_request", "message": "..." }`. The server caps request bodies at 1 MiB. Catalog responses omit internal calculation fields.
 
-## Endpoints
+## Маршруты
 
 | Method and path | Purpose |
 | --- | --- |
@@ -20,7 +20,7 @@ All bodies and responses are JSON. Error body: `{ "error": "invalid_request", "m
 | `POST /conversation/turn` | Natural-language multi-item chat, clarification, quantity edits and updated basket |
 | `POST /batch` | Official request-array format → official result-array format |
 
-## Examples
+## Примеры
 
 ### Single request
 
@@ -138,29 +138,11 @@ The first response returns two generated `context.items`; send that context on e
 
 Request is an array `{ "request_id": string, "text": string }[]`, exactly the shape of `materials/examples.json`. Response is the official result array compatible with `materials/submission_example.json` and `materials/evaluate.py`.
 
-## Provider configuration
+## Конфигурация и запуск
 
-`AI_PROVIDER=rules` uses deterministic extraction. `AI_PROVIDER=openai-compatible` calls the endpoint configured by `OPENAI_BASE_URL`, `OPENAI_MODEL` and optional `OPENAI_API_KEY`. `AI_PROVIDER=auto` uses the external provider and reports `rules-fallback` on configuration/network/model/schema failure. The fallback is a real RulesProvider parse, not a fabricated model response. Provider output is bounded to 256 KiB, validated against the extraction schema and checked against text-derived quantity, attributes, exclusions and explicit substitutions. Requests are limited per client and across the process (defaults: 120 general/600 global HTTP requests and 40 per-client/global AI item units per minute); batch/basket/conversation quotas account for each extracted item. Upstream timeouts depend on the provider; Cloudflare semantic requests are bounded to 22 seconds.
+[AI_USAGE.md](AI_USAGE.md) — режимы LLM и правила, [DEPLOYMENT.md](DEPLOYMENT.md) — настройки сервера, [JUDGE.md](JUDGE.md) — воспроизводимый запуск без ключей. Все цены, фасовки и остатки рассчитываются локально. Ключи только на сервере. Лимиты HTTP: 120 запросов на клиента и 600 глобально в минуту; дорогие операции — 40 единиц на клиента и глобально в минуту по умолчанию. Лимиты учитывают число позиций. Cloudflare timeout до 22 секунд.
 
-OpenRouter's OpenAI-compatible API uses `OPENAI_BASE_URL=https://openrouter.ai/api/v1`; create a key in its [API Keys](https://openrouter.ai/settings/keys) page. The `.env.example` starts with `nvidia/nemotron-3.5-super-vl:free`; verify current model availability and limits before benchmarking. `openrouter/free` automatically selects an available free model but is less reproducible. The model returns only a supported category and structured fields; deterministic rules keep authority over quantity, attributes, exclusions and explicitly allowed substitutions. A model-proposed category is considered only when the rules parser found no category. Pricing, offer selection, pack rounding and stock always remain deterministic.
-
-Groq's OpenAI-compatible endpoint is `https://api.groq.com/openai/v1`; create an account/key in the [Groq Console](https://console.groq.com/keys). Use `OPENAI_MODEL=qwen/qwen3.8-27b` and optionally `OPENAI_REASONING_EFFORT=none` to disable reasoning where supported. Structured JSON Schema and reasoning controls are model-specific; the free tier has account/model limits. Do not switch to the billed Developer tier or attach a payment method for this project ([compatibility](https://console.groq.com/docs/openai), [model limits](https://console.groq.com/docs/rate-limits), [structured outputs](https://console.groq.com/docs/structured-outputs), [billing tiers](https://console.groq.com/docs/billing-faqs)).
-
-FreeLLMAPI is a separate self-hosted OpenAI-compatible gateway, not a managed free API key issuer. Its dashboard takes upstream provider keys and creates a local unified key. Use it for local experiments only at `http://127.0.0.1:3001/v1`; never expose that dashboard/gateway publicly or expect a deployed backend to reach a loopback gateway on a developer PC. Its project describes the gateway as local-first/single-user and recommends replacing free pools before shipping ([project](https://github.com/Pendia/FreeLLMAPI), [install](https://github.com/Pendia/FreeLLMAPI/blob/main/docs/en/install/01-install.md)).
-
-To compare rules and real inference on 12 independent Russian-language cases, first run `node scripts/benchmark-semantic.mjs --provider=rules --limit=12 --repeats=2`. Then configure one external provider/model and run `node scripts/benchmark-semantic.mjs --provider=openai-compatible --limit=12 --repeats=1`; repeat for the next model. Compare exact semantic accuracy, coverage, stability and latency. This script uses hand-labeled `test/fixtures/semantic-benchmark.json`, not official examples or answer keys; external mode calls the configured provider directly and never fabricates output. Repeats consume free quota. The separate `node scripts/benchmark-model.mjs --limit=12` evaluates official open examples. External runs require a real key and internet access; output is written to ignored `benchmark-results/`.
-
-## Run
-
-```bash
-cp .env.example .env
-# Fill OPENAI_API_KEY only if using an external provider; keep .env out of Git.
-node src/server.mjs
-```
-
-The core has zero npm dependencies. On Windows PowerShell, copy the example to `.env`, set environment variables in the current shell, then run `node src/server.mjs`. Generate and score the official submission with `node src/cli.mjs materials/examples.json submission.json` and `py -3 materials/evaluate.py materials/example_answers.json submission.json`.
-
-## Persistent accounts and bulk import (current release)
+## Аккаунты и массовый импорт
 
 Same-origin account routes: `GET /account/session`, `POST /account/register`, `/account/login`, `/account/logout`, `/account/save`. Session is HttpOnly cookie. Save accepts `{ownerId,revision,workspace}` and returns new revision; stale revisions return 409. See [ACCOUNTS.md](ACCOUNTS.md). `GET /health` reports storage=postgres/sqlite/disabled and router diagnostics. `/batch/bulk` accepts 1–500 independent requests, uses RulesProvider and returns `{answers,errors,provider}`. `/batch/semantic` accepts 1–4 requests with per-row provenance. Cloudflare native semantic route uses a 22s maximum per-call timeout, separate from other providers. The account API is same-origin only.
 

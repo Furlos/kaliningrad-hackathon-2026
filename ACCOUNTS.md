@@ -1,3 +1,10 @@
-# Account preview
+# Аккаунты и сохранение закупок
 
-The account preview is separate from main. The browser has one same-origin HttpOnly session cookie; passwords are salted scrypt hashes, tokens are stored as SHA-256 hashes. PostgreSQL holds each user's workspace, chat, calculation history and drafts with optimistic revisions. Guest access creates a persistent anonymous owner; registration upgrades it. Public admin/admin is a browser-isolated demo, not an administrator. Logout switches to a new guest and revokes the previous session. The last 5 and 30 minutes filters use timestamps, not deletion. History and chat retain up to 200 entries each. Imported tables and transient UI controls are not restored in this iteration. For local use, Node 24, npm install, npm run build, npm start. Local SQLite file data/accounts.sqlite persists; hosted deployment requires DATABASE_URL. Set DEMO_ACCOUNT=1 only for the public demo. PostgreSQL connection is provisioned via render.accounts.yaml and never put in frontend. Free Render database expires after 30 days; export or migrate before expiration. No paid services are required for the hackathon. Authentication is intentionally same-origin; publish the full Node service or proxy the full /api/v1 path and cookies. A separately hosted static page alone cannot support the authenticated workspace reliably.
+Регистрация не обязательна. Гостевой режим создаёт анонимного владельца рабочей области; регистрация сохраняет его данные. Вход admin/admin при DEMO_ACCOUNT=1 — изолированный по браузеру демонстрационный кабинет, не административная учётная запись.
+
+- Один origin для frontend и API, защищённая HttpOnly cookie; на сервере хранится SHA-256 токена сессии, пароли хешируются scrypt с солью. Выход отзывает прежнюю сессию.
+- PostgreSQL хранит корзину, историю, чат и черновики с проверкой ревизий. Сохранение устаревшей ревизии возвращает 409. История и чат ограничены 200 записями каждый; импортированные таблицы и временные состояния интерфейса не восстанавливаются.
+- Локальная SQLite используется для разработки и воспроизводимого judge-профиля. Публичный сервер требует PostgreSQL; секреты не передаются frontend.
+- Основной и резервный домены используют один сервер и БД, но cookies привязаны к origin. При переходе между доменами может потребоваться повторный вход.
+
+[Запуск](JUDGE.md) · [Развёртывание](DEPLOYMENT.md) · [API](API.md) · [Проверки](TESTING.md).
