@@ -4,7 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {openAccountStore} from '../src/accounts.mjs';
+import {openAccountStore,makeAccountHandler} from '../src/accounts.mjs';
 import {createApiServer} from '../src/server.mjs';
 const blank={mode:'basket',quote:null,needs:[],conversationContext:{items:[],pending_text:'',history:[]},chat:[],history:[],message:'persist me',lastMessage:'',clarification:false};
 async function run(t,options){
@@ -45,3 +45,14 @@ test('accounts persist on disk across store/server restart; isolation, hash, coo
  const dir=await mkdtemp(join(tmpdir(),'autosnab-accounts-'));t.after(()=>rm(dir,{recursive:true,force:true}));await run(t,{sqlitePath:join(dir,'accounts.sqlite')});
 });
 test('same account contract on real PostgreSQL, including restart',{skip:!process.env.TEST_DATABASE_URL},async t=>run(t,{databaseUrl:process.env.TEST_DATABASE_URL}));
+
+
+test('account origin allowlist supports canonical domain and backup with exact CSRF checks',async()=>{
+ const store={lookup:async()=>({id:'test'}),read:async()=>({ok:true})};
+ const handler=makeAccountHandler(store,{secure:true,publicOrigin:'https://autosnab-ai.ru, https://www.autosnab-ai.ru, https://autosnab-ai-account-pdn3.onrender.com'});
+ const invoke=(origin,site='same-origin')=>handler({method:'GET',headers:{host:'autosnab-ai-account-pdn3.onrender.com',...(origin?{origin}:{}),'sec-fetch-site':site}}, {}, new URL('https://autosnab-ai.ru/api/v1/account/session'), async()=>({}),(_res,status,body)=>({status,body}));
+ for(const origin of ['https://autosnab-ai.ru','https://www.autosnab-ai.ru','https://autosnab-ai-account-pdn3.onrender.com']) assert.equal((await invoke(origin)).status,200);
+ for(const origin of ['https://autosnab-ai.ru.evil.example','http://autosnab-ai.ru','https://evil.example','null']) assert.equal((await invoke(origin)).status,403);
+ assert.equal((await invoke('https://autosnab-ai.ru','cross-site')).status,403);
+ assert.equal((await invoke(undefined,'none')).status,200);
+});

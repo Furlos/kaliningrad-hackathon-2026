@@ -103,12 +103,14 @@ export async function openAccountStore({databaseUrl=process.env.DATABASE_URL,sql
 }
 export function makeAccountHandler(store,{secure=Boolean(process.env.RENDER_EXTERNAL_URL)||process.env.COOKIE_SECURE==='1',publicOrigin=process.env.PUBLIC_ORIGIN??process.env.RENDER_EXTERNAL_URL}={}){
  const attempts=new Map();
+ const trustedOrigins=new Set(String(publicOrigin??'').split(',').map(value=>value.trim()).filter(Boolean));
  function cookie(name,value,maxAge=ttl/1000){return name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+maxAge+(secure?'; Secure':'');}
  const sessionName=secure?'__Host-autosnab_session':'autosnab_session',demoName=secure?'__Host-autosnab_demo':'autosnab_demo';
  return async(req,res,url,bodyJson,send)=>{
   try{
-   const expected=publicOrigin??'http://'+req.headers.host;
-   if((req.headers.origin&&req.headers.origin!==expected)||req.headers['sec-fetch-site']==='cross-site')throw fail(403,'origin_denied','Запрос из другого сайта запрещён.');
+   const origin=req.headers.origin;
+   const originAllowed=trustedOrigins.size?trustedOrigins.has(origin):origin==='http://'+req.headers.host;
+   if((origin&&!originAllowed)||req.headers['sec-fetch-site']==='cross-site')throw fail(403,'origin_denied','Запрос из другого сайта запрещён.');
    const path=url.pathname.slice('/api/v1/account/'.length),jar=cookies(req),raw=jar[sessionName];
    let row=await store.lookup(raw);
    if(path==='session'&&req.method==='GET'){
