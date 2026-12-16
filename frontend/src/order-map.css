@@ -82,16 +82,10 @@
  .neural-preview-shell .om-stage-label{padding:0;top:13px;left:12px}
 }
 
-/* A single flowing wave: illuminated channel, soft halo and clear sine crest. */
-.om-wave-channel,.om-wave-halo,.om-travel-signal{pointer-events:none;opacity:0}
-.om-wave-halo{filter:blur(2.4px)}
-.om-travel-signal{filter:drop-shadow(0 0 1.5px #dcffc8)}
-@media(prefers-reduced-motion:reduce){.om-wave-channel,.om-wave-halo,.om-travel-signal{display:none}}
-
-/* Moving carrier phase, drawn every frame; no CSS transform on the wave itself. */
-.om-travel-signal,.om-wave-halo,.om-wave-channel{transition:none!important;animation:none!important}
-.om-wave-halo{filter:blur(1.8px)}
-
 /* The connection itself bends. Inactive lines remain still. */
 .om-elastic-link{stroke:#a4c5a0;stroke-width:.85;opacity:.55;stroke-linecap:round;stroke-linejoin:round;transition:stroke .18s,opacity .18s,stroke-width .18s}
-.om-elastic-link[data-active=true]{stroke:#e0f6ca;stroke-width:1.45;opacity:1;filter:drop-shadow(0 0 1.6px #bcf2a575)}
+.om-elastic-link[data-active=true]{stroke:#a4c5a0;stroke-width:.85;opacity:.65}
+
+/* Propagation front: one smooth growing light ribbon, with a gentle afterglow. */
+.om-propagation-flow{stroke:#d9f6b8;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;opacity:0;pointer-events:none;filter:drop-shadow(0 0 2.5px #c5f3a5b0)}
+@media(prefers-reduced-motion:reduce){.om-propagation-flow{display:none}}

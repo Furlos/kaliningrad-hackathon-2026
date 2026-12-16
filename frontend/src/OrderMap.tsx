@@ -22,102 +22,61 @@ function PurchaseIcon(){return <svg viewBox="0 0 32 32" width="31" height="31" f
 export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;suppliers:SupplierInfo[];onCompare:(line:BasketLine)=>void;onList:()=>void}){
  const grouped=useMemo(()=>{const map=new Map<string,BasketLine[]>();for(const line of quote.lines){const key=groups[line.offer.category]??line.offer.category;map.set(key,[...(map.get(key)??[]),line]);}return [...map.entries()].map(([name,lines]):Group=>({name,lines}));},[quote.lines]);
  const [filter,setFilter]=useState(''),[page,setPage]=useState(0),[selected,setSelected]=useState('');
- const stageRef=useRef<HTMLDivElement>(null),animationRef=useRef<SVGGElement>(null);
+ const stageRef=useRef<HTMLDivElement>(null),animationRef=useRef<SVGGElement>(null),flowRef=useRef<SVGPathElement>(null);
  const categoryMode=quote.lines.length>4&&!filter;
  const raw:Item[]=categoryMode?grouped.map(g=>({id:'group:'+g.name,name:g.name,category:g.lines[0].offer.category,lines:g.lines,group:g.name})):quote.lines.filter(l=>!filter||(groups[l.offer.category]??l.offer.category)===filter).map(l=>({id:l.need.need_id,name:label(l),category:l.offer.category,lines:[l]}));
  const pageSize=categoryMode?6:4,activePage=Math.min(page,Math.max(0,Math.ceil(raw.length/pageSize)-1)),items=raw.slice(activePage*pageSize,(activePage+1)*pageSize),coords=positions[items.length]??[];
  const centerY=items.length===1?62:45;
  const signature=JSON.stringify(items.map(i=>[i.id,...i.lines.map(l=>[l.offer.offer_id,l.packs,l.goods_total_rub,l.fulfilled_quantity])]));
- // Deform the actual connection, not a second travelling graphic.
+ // Propagation flow: a luminous front progressively fills each connection.
+ // This visualizes the structure of the already calculated quote, not live supplier traffic.
  useEffect(()=>{
-  const stage=stageRef.current,graph=animationRef.current;
-  if(!stage||!graph||!items.length)return;
+  const stage=stageRef.current,graph=animationRef.current,flow=flowRef.current;
+  if(!stage||!graph||!flow||!items.length)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const paths=Array.from(graph.querySelectorAll<SVGPathElement>('[data-signal-path]'));
-  const original=paths.map(p=>p.getAttribute('data-base-d')??p.getAttribute('d')??'');
-  let resting=[...original];
-  const duration=1900,pause=500;
-  let raf=0,start:number|null=null,visible=false,index=-1;
-  type Sample={x:number;y:number;nx:number;ny:number;u:number};
-  type Edge={samples:Sample[];inverse:DOMMatrix;amplitude:number};
-  let geometries:(Edge|null)[]=[],geometry:Edge|null=null,dirty=true;
+  const original=paths.map(p=>p.getAttribute('data-base-d')??'');
+  let resting=[...original],visiblePaths=[...original];
+  const fillTime=1250,releaseTime=650,pause=500,duration=fillTime+releaseTime;
+  let raf=0,start:number|null=null,visible=false,index=-1,dirty=true;
+  const clamp=(n:number)=>Math.max(0,Math.min(1,n));
+  const ease=(n:number)=>{const x=clamp(n);return x*x*(3-2*x);};
   function reset(){
    paths.forEach((path,i)=>{path.setAttribute('d',resting[i]);path.removeAttribute('data-active');});
-   graph?.setAttribute('data-phase','rest');
-   stage?.style.setProperty('--om-arrival','0');
+   flow!.style.opacity='0';flow!.setAttribute('stroke-dasharray','0 1');flow!.setAttribute('stroke-dashoffset','0');
+   graph!.dataset.phase='rest';graph!.dataset.front='0';graph!.dataset.tail='0';
+   stage!.style.setProperty('--om-arrival','0');stage!.style.setProperty('--om-ring-scale','1');
   }
-  function measure(i:number):Edge|null{
-   const path=paths[i];if(!path||!stage)return null;
+  function geometry(i:number){
+   const path=paths[i],node=stage!.querySelectorAll<HTMLElement>('.om-node')[i],center=stage!.querySelector<HTMLElement>('.om-center');
    path.setAttribute('d',original[i]);
-   const matrix=path.getScreenCTM();if(!matrix)return null;
-   const node=stage.querySelectorAll<HTMLElement>('.om-node')[i],center=stage.querySelector<HTMLElement>('.om-center');
-   if(!node||!center)return null;
-   const a=node.getBoundingClientRect(),b=center.getBoundingClientRect(),length=path.getTotalLength();
+   const matrix=path.getScreenCTM();if(!matrix||!node||!center)return {rest:original[i],visible:original[i]};
+   const a=node.getBoundingClientRect(),b=center.getBoundingClientRect(),length=path.getTotalLength(),inverse=matrix.inverse();
    const screen=(at:number)=>path.getPointAtLength(at).matrixTransform(matrix);
    const outside=(at:number,r:DOMRect)=>{const p=screen(at);return Math.hypot(p.x-r.left-r.width/2,p.y-r.top-r.height/2)>=r.width/2;};
    let from=0,to=length;
    for(let j=0;j<=120;j++){const at=length*j/120;if(outside(at,a)){from=at;break;}}
    for(let j=120;j>=0;j--){const at=length*j/120;if(outside(at,b)){to=at;break;}}
-   if(to<=from)return null;
-   const samples:Sample[]=[];let previous:DOMPoint|undefined,pixels=0;
-   // Include the concealed endpoints so the actual line stays attached to both circles.
-   for(let j=0;j<=96;j++){
-    const at=length*j/96,p=screen(at),q=screen(Math.max(0,at-.8)),r=screen(Math.min(length,at+.8));
-    const dx=r.x-q.x,dy=r.y-q.y,n=Math.hypot(dx,dy)||1;
-    if(previous&&at>=from&&at<=to)pixels+=Math.hypot(p.x-previous.x,p.y-previous.y);
-    previous=p;samples.push({x:p.x,y:p.y,nx:-dy/n,ny:dx/n,u:(at-from)/(to-from)});
+   if(to<=from)return {rest:original[i],visible:original[i]};
+   const a0=screen(from),b0=screen(to),pixels=Math.hypot(b0.x-a0.x,b0.y-a0.y);
+   const amp=Math.min(9,Math.max(4,pixels*.15));
+   function point(at:number){
+    const p=screen(at),q=screen(Math.max(0,at-.8)),r=screen(Math.min(length,at+.8));
+    const dx=r.x-q.x,dy=r.y-q.y,n=Math.hypot(dx,dy)||1,u=(at-from)/(to-from);
+    const offset=u>0&&u<1?amp*Math.pow(Math.sin(Math.PI*u),.65)*Math.pow(1-u,.45)*Math.sin(2*Math.PI*1.65*u):0;
+    const v=new DOMPoint(p.x-dy/n*offset,p.y+dx/n*offset).matrixTransform(inverse);
+    return v.x.toFixed(2)+' '+v.y.toFixed(2);
    }
-   return {samples,inverse:matrix.inverse(),amplitude:Math.max(7,Math.min(18,pixels*.22))};
-  }
-  // Permanent, fine serpentine links. Their amplitude tapers at both rims,
-  // especially near the receiving order. The moving disturbance is additive.
-  function restOffset(edge:Edge,u:number){
-   if(u<=0||u>=1)return 0;
-   return Math.min(9,edge.amplitude*.72)*Math.pow(Math.sin(Math.PI*u),.65)*Math.pow(1-u,.45)*Math.sin(2*Math.PI*1.65*u);
-  }
-  function restPath(edge:Edge){
-   return edge.samples.map((p,j)=>{
-    const offset=restOffset(edge,p.u);
-    const v=new DOMPoint(p.x+p.nx*offset,p.y+p.ny*offset).matrixTransform(edge.inverse);
-    return (j?'L':'M')+v.x.toFixed(2)+' '+v.y.toFixed(2);
-   }).join(' ');
+   function curve(lo:number,hi:number,count:number){
+    return Array.from({length:count+1},(_,j)=>(j?'L':'M')+point(lo+(hi-lo)*j/count)).join(' ');
+   }
+   return {rest:curve(0,length,120),visible:curve(from,to,100)};
   }
   function rebuild(){
-   geometries=paths.map((_,i)=>measure(i));
-   resting=geometries.map((edge,i)=>edge?restPath(edge):original[i]);
-   paths.forEach((path,i)=>{path.setAttribute('data-rest-d',resting[i]);path.setAttribute('d',resting[i]);});
+   const all=paths.map((_,i)=>geometry(i));
+   resting=all.map(g=>g.rest);visiblePaths=all.map(g=>g.visible);
+   paths.forEach((p,i)=>{p.setAttribute('data-rest-d',resting[i]);p.setAttribute('d',resting[i]);});
    reset();
-  }
-  function draw(edge:Edge,t:number){
-   const path=paths[index];if(!path||!graph)return;
-   // A plucked elastic connection: local displacement grows, reverses and
-   // decays as the disturbance travels. No rigid wave object is translated.
-   const front=-.22+1.48*t;
-   const life=Math.sin(Math.PI*t)**.7;
-   let maxBend=0;
-   const d=edge.samples.map((p,j)=>{
-    const u=p.u;
-    let offset=0;
-    if(u>0&&u<1){
-     const x=u-front;
-     const crest=Math.exp(-Math.pow(x/.145,2));
-     const trough=Math.exp(-Math.pow((x+.23)/.17,2));
-     const rebound=Math.exp(-Math.pow((x+.43)/.19,2));
-     const envelope=Math.sin(Math.PI*u)**.5;
-     // Progressive damping towards the receiving node, with a smooth
-     // narrowing of the entire packet during the final third of its journey.
-     const arrival=Math.max(0,Math.min(1,(t-.58)/.42));
-     const taper=1-arrival*arrival*(3-2*arrival);
-     const distanceDamping=Math.pow(1-u,.8);
-     offset=edge.amplitude*life*envelope*distanceDamping*taper*(crest-.82*trough+.30*rebound);
-    }
-    maxBend=Math.max(maxBend,Math.abs(offset));
-    const total=restOffset(edge,u)+offset;
-    const v=new DOMPoint(p.x+p.nx*total,p.y+p.ny*total).matrixTransform(edge.inverse);
-    return (j?'L':'M')+v.x.toFixed(2)+' '+v.y.toFixed(2);
-   }).join(' ');
-   path.setAttribute('d',d);path.setAttribute('data-active','true');
-   graph.dataset.progress=t.toFixed(3);graph.dataset.bend=maxBend.toFixed(2);
   }
   function frame(now:number){
    raf=0;
@@ -125,16 +84,24 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    if(start===null)start=now;
    const elapsed=now-start,cycle=Math.floor(elapsed/(duration+pause)),local=elapsed%(duration+pause),next=cycle%paths.length;
    if(dirty){rebuild();dirty=false;index=-1;}
-   if(next!==index){reset();index=next;geometry=geometries[index]??null;}
-   graph!.dataset.cycleIndex=String(index);
-   if(local<duration&&geometry){
-    graph!.dataset.phase='travel';draw(geometry,local/duration);stage!.style.setProperty('--om-arrival','0');
-   }else{
-    if(paths[index].hasAttribute('data-active')){paths[index].setAttribute('d',resting[index]);paths[index].removeAttribute('data-active');}
-    graph!.dataset.phase='pause';graph!.dataset.bend='0';
-    const ring=Math.max(0,Math.min(1,(local-duration)/440));
-    stage!.style.setProperty('--om-arrival',String((1-ring)*.6));stage!.style.setProperty('--om-ring-scale',String(1+ring*.18));
+   if(next!==index){
+    reset();index=next;flow!.setAttribute('d',visiblePaths[index]);graph!.dataset.cycleIndex=String(index);
    }
+   const head=ease(local/fillTime),tail=ease((local-fillTime)/releaseTime);
+   const active=local<duration;
+   graph!.dataset.phase=active?'travel':'pause';
+   graph!.dataset.front=head.toFixed(4);graph!.dataset.tail=tail.toFixed(4);
+   if(active){
+    paths[index].setAttribute('data-active','true');
+    flow!.setAttribute('stroke-dasharray',Math.max(0,head-tail).toFixed(5)+' 1');
+    flow!.setAttribute('stroke-dashoffset',(-tail).toFixed(5));
+    flow!.style.opacity=String(Math.min(1,head*8,(1-tail)*8));
+   }else{
+    paths[index].removeAttribute('data-active');flow!.style.opacity='0';
+   }
+   const ring=clamp((local-fillTime)/650),arrival=local>=fillTime?(1-ring)*.65:0;
+   stage!.style.setProperty('--om-arrival',String(arrival));
+   stage!.style.setProperty('--om-ring-scale',String(1+ring*.18));
    raf=requestAnimationFrame(frame);
   }
   function sync(){cancelAnimationFrame(raf);raf=0;reset();start=null;index=-1;dirty=true;if(visible&&!document.hidden&&!motion.matches)raf=requestAnimationFrame(frame);}
@@ -151,7 +118,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  return <div className="om-root" data-testid="order-map">
   <div className="om-toolbar"><div><strong>{quote.lines.length} поз. · {grouped.length} катег.</strong><small>Нейронная карта закупки</small></div><div className="om-filters" aria-label="Категории"><button type="button" aria-pressed={!filter} onClick={()=>choose('')}>Все</button>{grouped.map(g=><button type="button" key={g.name} aria-pressed={filter===g.name} onClick={()=>choose(g.name)}>{g.name} <span>{g.lines.length}</span></button>)}</div></div>
   <div ref={stageRef} className="om-stage" data-count={items.length} data-grouped={categoryMode}>
-   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern></defs><rect width="1000" height="700" fill="url(#om-grid)"/><g ref={animationRef} data-testid="order-signal" data-phase="rest">{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} data-base-d={pathFor(x,y,centerY)} className="om-elastic-link" stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}</g></svg>
+   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern></defs><rect width="1000" height="700" fill="url(#om-grid)"/><g ref={animationRef} data-testid="order-signal" data-phase="rest">{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} data-base-d={pathFor(x,y,centerY)} className="om-elastic-link" stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={flowRef} className="om-propagation-flow" data-testid="propagation-wave" pathLength="1" strokeDasharray="0 1" strokeDashoffset="0" fill="none" vectorEffect="non-scaling-stroke"/></g></svg>
    <div className="om-stage-label"><span className="om-live-dot"/> {categoryMode?'Категории заказа':filter||'Карта заказа'}<small> · {quote.source==='api'?'расчёт API':'демо-расчёт'}</small></div>
    <div className="om-center" style={{left:'50%',top:centerY+'%'}}><PurchaseIcon/><strong>Заказ</strong><b>{rub(quote.total_rub)}</b><small>{quote.mode==='single'?'Без доставки':`Доставка ${rub(quote.delivery_total_rub)}`}</small><span>{quote.suppliers.length} пост. · {quote.lines.length} поз.</span></div>
    {items.map((item,i)=>{const [x,y]=coords[i];const l=item.lines[0],goods=item.lines.reduce((sum,n)=>sum+n.goods_total_rub,0);return <button key={item.id} type="button" data-testid={item.group?'category-node':'product-node'} className={'om-node'+(current?.id===item.id?' om-selected':'')} style={{left:x+'%',top:y+'%'}} aria-label={item.group?`${item.name}, ${item.lines.length} позиций. Открыть категорию`:`${l.offer.name}, поставщик ${l.offer.supplier_id}, ${rub(goods)}. Подробности`} aria-pressed={current?.id===item.id} onClick={()=>item.group?choose(item.group):setSelected(item.id)}>
