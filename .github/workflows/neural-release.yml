@@ -1,0 +1,33 @@
+name: Neural release verification
+on:
+  push:
+    branches: [qa/neural-recording-1216]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install && npm run build
+      - run: |
+          mkdir -p output
+          git archive HEAD src modules materials scripts test frontend/e2e frontend/playwright.config.ts package.json > output/project.tar
+          tar rf output/project.tar node_modules frontend/dist
+          gzip output/project.tar
+          cd frontend/dist && zip -rq ../../output/neural-release.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-release
+          path: output/
+          retention-days: 3
+      - run: |
+          npm run judge -- materials/examples.json /tmp/answers.json
+          python materials/evaluate.py materials/example_answers.json /tmp/answers.json
+          node scripts/benchmark-blind-100.mjs
