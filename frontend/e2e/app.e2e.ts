@@ -6,6 +6,7 @@ async function openApp(page: Page) {
   await page.goto('/app');
   await expect(page.getByRole('heading', { name: 'Рабочая область закупки' })).toBeVisible();
   await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Список', exact: true }).click();
 }
 
 async function navigate(page: Page, section: string) {

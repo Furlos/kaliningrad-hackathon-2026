@@ -143,3 +143,83 @@ export function mountSupplyScene(host){
  host.dataset.scene='ready';
  return ()=>{disposed=true;cancelAnimationFrame(frame);io.disconnect();ro.disconnect();host.removeEventListener('pointermove',pointer);host.removeEventListener('pointerleave',leave);scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{m.map?.dispose();m.dispose();});}});renderer.dispose();renderer.domElement.remove();delete host.dataset.scene;};
 }
+
+
+// Order-map product portraits: a single shared WebGL context, real geometry,
+// procedural printed labels and motion only while a node is hovered.
+let portraitRenderer;
+function getPortraitRenderer(){
+ if(portraitRenderer)return portraitRenderer;
+ const r=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
+ r.setPixelRatio(1);r.setSize(400,320,false);r.setClearColor(0,0);
+ r.outputColorSpace=T.SRGBColorSpace;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.18;
+ portraitRenderer=r;return r;
+}
+function cylinder(r1,r2,h,m,x=0,y=0,z=0,segments=64){
+ const o=new T.Mesh(new T.CylinderGeometry(r1,r2,h,segments),m);o.position.set(x,y,z);return o;
+}
+function milkPortrait(){
+ const g=new T.Group();
+ const p=[[.01,-1.03],[.36,-1.03],[.45,-.96],[.48,-.82],[.48,.37],[.45,.49],[.36,.63],[.21,.77],[.19,.87],[.19,1.05],[.21,1.07]].map(([x,y])=>new T.Vector2(x,y));
+ const body=new T.Mesh(new T.LatheGeometry(p,96),new T.MeshPhysicalMaterial({color:0xf7eed8,roughness:.19,metalness:0,clearcoat:1,clearcoatRoughness:.12}));g.add(body);
+ g.add(cylinder(.215,.215,.16,material(0x46654a,.35),0,1.08));
+ for(let i=0;i<36;i++){const a=i*Math.PI/18;const rib=box(.012,.12,.018,material(0x334c39,.6),.004);rib.position.set(Math.sin(a)*.215,1.08,Math.cos(a)*.215);rib.rotation.y=a;g.add(rib);}
+ const tex=label('#f3ecd9','#244735','МОЛОКО','пастеризованное','3,2%','#75966b',1.25);
+ const band=new T.Mesh(new T.CylinderGeometry(.484,.484,.78,80,1,true,-1.04,2.08),new T.MeshBasicMaterial({map:tex,toneMapped:false,side:T.DoubleSide}));band.position.y=-.12;g.add(band);
+ const cup=new T.Group();const glass=new T.MeshPhysicalMaterial({color:0xe9f8ee,transparent:true,opacity:.23,roughness:.13,clearcoat:1,side:T.DoubleSide,depthWrite:false});
+ cup.add(cylinder(.27,.22,.71,glass,0,.36,0));cup.add(cylinder(.248,.20,.53,material(0xfff0d7,.28),0,.28));
+ const lip=new T.Mesh(new T.TorusGeometry(.27,.014,10,64),material(0xe4f2dc,.18,.12));lip.rotation.x=Math.PI/2;lip.position.y=.72;cup.add(lip);
+ cup.position.set(.56,-1.03,.42);g.add(cup);return g;
+}
+function butterPortrait(){
+ const g=new T.Group();const wood=material(0x9a663b,.71);const board=box(2.4,.15,1.3,wood,.09);board.position.y=-.54;g.add(board);
+ for(let i=0;i<15;i++){const line=box(2.15,.004,.012,material(i%2?0xa57448:0x80552f,.86),.002);line.position.set(0,-.46,-.57+i*.08);g.add(line);}
+ const wrap=carton(1.46,.82,.82,0xe5cc83,label('#f4dfa1','#3d5a39','МАСЛО','сливочное','82,5%','#86a06d',1.72));wrap.position.set(-.26,.02,-.10);wrap.rotation.y=-.14;g.add(wrap);
+ const gold=material(0xf1cd62,.47,.03);for(let i=0;i<3;i++){const slice=box(.56,.23,.69,gold,.045);slice.position.set(.59+i*.13,-.30+i*.095,.34-i*.07);slice.rotation.y=.18+i*.06;g.add(slice);}
+ return g;
+}
+function eggsPortrait(){
+ const g=new T.Group(),pulp=material(0xb9ac91,.96),inside=material(0x95866a,.99);
+ const base=box(2.12,.21,1.38,pulp,.09);base.position.y=-.31;g.add(base);
+ for(let x=0;x<3;x++)for(let z=0;z<2;z++){
+  const px=(x-1)*.66,pz=(z-.5)*.64;
+  const cup=cylinder(.32,.23,.22,inside,px,-.12,pz,32);g.add(cup);
+  const lip=new T.Mesh(new T.TorusGeometry(.306,.05,12,40),pulp);lip.rotation.x=Math.PI/2;lip.position.set(px,-.015,pz);g.add(lip);
+  const e=egg(.37,x+z);e.position.set(px,.25,pz);e.rotation.z=(x-1)*.13;e.rotation.x=(z-.5)*.13;g.add(e);
+ }
+ for(const x of [-.33,.33]){g.add(cylinder(.08,.15,.39,pulp,x,.01,0,20));}
+ const lid=box(2.12,.12,1.25,pulp,.08);lid.rotation.x=-1.05;lid.position.set(0,.27,-.98);g.add(lid);
+ const sticker=label('#e9e2cb','#3c5a40','ЯЙЦА','категория','С1','#b0a580',2);
+ const plane=new T.Mesh(new T.PlaneGeometry(1.42,.54),new T.MeshBasicMaterial({map:sticker,toneMapped:false,side:T.DoubleSide}));plane.rotation.x=.52;plane.position.set(0,.38,-.88);g.add(plane);
+ return g;
+}
+function portraitProduct(category){
+ if(category==='Молоко')return milkPortrait();
+ if(category==='Масло сливочное')return butterPortrait();
+ if(category==='Яйца')return eggsPortrait();
+ if(category==='Масло растительное')return bottle();
+ if(category==='Томаты'){const g=new T.Group();for(let i=0;i<3;i++){const t=tomato(.52-i*.04);t.position.set((i-1)*.7,.1-i*.12,i%2*.45);g.add(t);}return g;}
+ const cfg={'Мука':['МУКА','пшеничная','ПРОДУКТ','#d7bb8d',0xc6a06b],'Рис':['РИС','крупа','ПРОДУКТ','#dccbab',0xcdbb95],'Сливки':['СЛИВКИ','молочные','ПРОДУКТ','#efebd7',0xe8e4ce],'Сыр':['СЫР','молочный','ПРОДУКТ','#e3d6b1',0xdfc998],'Курица':['КУРИЦА','птица','ПРОДУКТ','#ead1b8',0xd8af93]}[category]||['ТОВАР','каталог','ПРОДУКТ','#eee5d3',0xd5c3a0];
+ return carton(1.25,1.72,.88,cfg[4],label(cfg[3],'#244735',cfg[0],cfg[1],cfg[2],'#77976b',.72));
+}
+export function mountOrderPortrait(canvas,category){
+ const ctx=canvas.getContext('2d');if(!ctx)return ()=>{};
+ let r;try{r=getPortraitRenderer();}catch{return ()=>{};}
+ const scene=new T.Scene();scene.add(new T.HemisphereLight(0xfff5dc,0x53744e,2.0));
+ const key=new T.DirectionalLight(0xffedd2,3.8);key.position.set(-4,7,5);scene.add(key);
+ const rim=new T.DirectionalLight(0xb4e4ae,2.2);rim.position.set(4,4,-4);scene.add(rim);
+ const fill=new T.DirectionalLight(0xffedc4,1.1);fill.position.set(4,1,6);scene.add(fill);
+ const product=portraitProduct(category);const bounds=new T.Box3().setFromObject(product);const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+ product.position.sub(center);const group=new T.Group();group.add(product);scene.add(group);
+ const max=Math.max(size.x,size.y,size.z);const camera=new T.PerspectiveCamera(33,1.25,.1,80);camera.position.set(max*1.30,max*.75,max*1.75);camera.lookAt(0,0,0);
+ canvas.width=400;canvas.height=320;let raf=0,disposed=false,hover=false,last=0;
+ function draw(angle){if(disposed)return;group.rotation.y=angle;r.render(scene,camera);ctx.clearRect(0,0,400,320);ctx.drawImage(r.domElement,0,0);canvas.dataset.ready='true';}
+ try{draw(-.22);}catch{scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});return ()=>{};}
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches,host=canvas.closest('button')||canvas;
+ let start=0;
+ function animate(t){if(disposed||!hover)return;if(!start)start=t;if(t-last>32){draw(-.22+Math.sin((t-start)/900)*.40);last=t;}raf=requestAnimationFrame(animate);}
+ const enter=()=>{if(reduced||hover)return;hover=true;start=0;raf=requestAnimationFrame(animate);};
+ const leave=()=>{hover=false;cancelAnimationFrame(raf);draw(-.22);};
+ host.addEventListener('pointerenter',enter);host.addEventListener('pointerleave',leave);
+ return ()=>{disposed=true;hover=false;cancelAnimationFrame(raf);host.removeEventListener('pointerenter',enter);host.removeEventListener('pointerleave',leave);scene.traverse(o=>{if(o.isMesh){o.geometry?.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});};
+}
