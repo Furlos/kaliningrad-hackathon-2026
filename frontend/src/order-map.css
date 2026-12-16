@@ -1,10 +1,10 @@
 .om-view-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid #dcded2;border-radius:12px;background:#f1efe7;white-space:nowrap;margin-left:auto}
 .om-view-switch button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:9px;padding:8px 11px;background:transparent;color:#777a70;font-size:12px;font-weight:650;cursor:pointer}
 .om-view-switch button[aria-pressed=true]{color:#fff;background:#355439;box-shadow:0 2px 6px #19391a22}
-.om-root{--om-cream:#f4f1e7;--om-green:#314d34;display:grid;gap:12px;color:#294332;min-width:0}
-.om-toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.om-root{grid-template-columns:minmax(0,1fr);width:100%;--om-cream:#f4f1e7;--om-green:#314d34;display:grid;gap:12px;color:#294332;min-width:0}
+.om-toolbar{min-width:0;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
 .om-toolbar>div:first-child{display:flex;flex-direction:column;gap:3px}.om-toolbar strong{font-family:Georgia,serif;font-size:18px}.om-toolbar small{font-size:11px;color:#797e71}
-.om-filters{display:flex;gap:5px;flex-wrap:wrap;max-width:100%}.om-filters button{border:1px solid #d8dfce;background:#f5f5ec;color:#4f6250;border-radius:99px;padding:6px 9px;font-size:11px;cursor:pointer}.om-filters button[aria-pressed=true]{background:#e2ead7;border-color:#94ab85;color:#244c2f}.om-filters span{opacity:.7}
+.om-filters{min-width:0;display:flex;gap:5px;flex-wrap:wrap;max-width:100%}.om-filters button{border:1px solid #d8dfce;background:#f5f5ec;color:#4f6250;border-radius:99px;padding:6px 9px;font-size:11px;cursor:pointer}.om-filters button[aria-pressed=true]{background:#e2ead7;border-color:#94ab85;color:#244c2f}.om-filters span{opacity:.7}
 .om-stage{position:relative;isolation:isolate;width:100%;height:clamp(490px,48vw,690px);overflow:hidden;border-radius:17px;border:1px solid #335838;background:radial-gradient(ellipse at 51% 42%,#355734 0%,#1d3d26 38%,#142e20 76%,#102619 100%);box-shadow:inset 0 0 70px #051f1266,0 8px 23px #1f3a241c;container-type:inline-size}
 .om-background{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 .om-stage-label{position:absolute;top:17px;left:16px;z-index:3;border:1px solid #87ae7d61;background:#193b2bd9;padding:7px 10px;border-radius:24px;color:#dcecd0;font-size:11px;display:flex;gap:6px;align-items:center;max-width:calc(100% - 32px)}
