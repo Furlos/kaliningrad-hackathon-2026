@@ -58,8 +58,13 @@ jobs:
            const close=page.getByRole('button',{name:'Закрыть помощника'});if(await close.isVisible())await close.click();
            const map=page.getByTestId('order-map');await expect(map).toBeVisible();
            console.log('basket',w,n,await map.innerText());
-           await expect(map.getByTestId('product-node')).toHaveCount(n);
-           await expect(map.locator('canvas[data-ready=true]')).toHaveCount(n,{timeout:15000});
+           if(n===9){
+           await expect(map.getByTestId('category-node')).toHaveCount(5);
+           await expect(map.locator('.om-center')).toContainText('5 850 ₽');
+           await map.getByTestId('category-node').filter({hasText:'Молочные продукты'}).click();
+          }
+          await expect(map.getByTestId('product-node')).toHaveCount(n===9?4:1);
+           await expect(map.locator('canvas[data-ready=true]')).toHaveCount(n===9?4:1,{timeout:15000});
            const fit=await map.evaluate(el=>{const nodes=[...el.querySelectorAll('.om-node,.om-center')].map(e=>e.getBoundingClientRect());return document.documentElement.scrollWidth<=innerWidth&&!nodes.some((a,i)=>nodes.slice(i+1).some(b=>Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)<(a.width+b.width)/2-2))});
            expect(fit).toBe(true);
           });
