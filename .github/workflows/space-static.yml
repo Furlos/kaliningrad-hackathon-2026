@@ -1,0 +1,23 @@
+name: Space static files
+on:
+  push:
+    branches: [release/space-v3-1216]
+    paths: ['.github/workflows/space-static.yml']
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "2d6918aa5903d703052fb29bbd0503c8e9c6a13296d2842d50bc2cb03296eec5  space-v3/AutoSnabV3.zip" | sha256sum -c
+          unzip space-v3/AutoSnabV3.zip -d "$RUNNER_TEMP/site"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan space-video-v3
+          mkdir public
+          cp "$RUNNER_TEMP/site/"* public/
+          git add -f public
+          git commit -m "Static player for AutoSnab V3, 172 seconds"
+          git push origin HEAD:refs/heads/space-video-v3
