@@ -28,6 +28,7 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
  if(viewport.width===390||viewport.width===1440){
   const dot=map.getByTestId('order-signal');await expect(dot).toHaveCount(1);
   await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
+  await expect.poll(async()=> (await dot.getAttribute('d')??'').includes('L'),{timeout:5000}).toBe(true);
   await expect(dot).toHaveAttribute('data-phase','pause',{timeout:4000});
   const index=await dot.getAttribute('data-cycle-index');
   await expect(dot).not.toHaveAttribute('data-cycle-index',index!,{timeout:4000});

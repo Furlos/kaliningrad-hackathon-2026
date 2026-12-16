@@ -16,61 +16,94 @@ function Portrait({category}:{category:string}){
  useEffect(()=>{let cleanup:(()=>void)|undefined,cancel=false;void import('./scene.mjs').then(m=>{if(!cancel&&ref.current)cleanup=m.mountOrderPortrait(ref.current,category);}).catch(()=>{});return()=>{cancel=true;cleanup?.();};},[category]);
  return <span className="om-portrait"><span className="om-model-fallback" aria-hidden="true">{icons[category]??'АС'}</span><canvas ref={ref} aria-hidden="true"/></span>;
 }
-const positions:Record<number,Array<[number,number]>>={1:[[50,22]],2:[[20,28],[80,28]],3:[[20,28],[80,28],[50,78]],4:[[19,23],[81,23],[19,77],[81,77]],5:[[50,16],[82,32],[77,78],[23,78],[18,32]],6:[[23,18],[77,18],[84,50],[77,82],[23,82],[16,50]]};
+const positions:Record<number,Array<[number,number]>>={1:[[50,22]],2:[[20,24],[80,24]],3:[[20,24],[80,24],[50,81]],4:[[19,22],[81,22],[19,79],[81,79]],5:[[50,16],[82,32],[77,78],[23,78],[18,32]],6:[[23,18],[77,18],[84,50],[77,82],[23,82],[16,50]]};
 function pathFor(x:number,y:number,centerY=45){const a=x*10,b=y*7,c=500,d=centerY*7;const mx=(a+c)/2,my=(b+d)/2;return `M ${a} ${b} Q ${mx} ${my+(b<d?-18:18)} ${c} ${d}`;}
 function PurchaseIcon(){return <svg viewBox="0 0 32 32" width="31" height="31" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13h24l-3 15H7L4 13ZM9 13l4-9m10 9-4-9M12 18v5m8-5v5"/><path d="M3 13h26"/></svg>;}
 export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;suppliers:SupplierInfo[];onCompare:(line:BasketLine)=>void;onList:()=>void}){
  const grouped=useMemo(()=>{const map=new Map<string,BasketLine[]>();for(const line of quote.lines){const key=groups[line.offer.category]??line.offer.category;map.set(key,[...(map.get(key)??[]),line]);}return [...map.entries()].map(([name,lines]):Group=>({name,lines}));},[quote.lines]);
  const [filter,setFilter]=useState(''),[page,setPage]=useState(0),[selected,setSelected]=useState('');
- const stageRef=useRef<HTMLDivElement>(null),signalRef=useRef<HTMLSpanElement>(null);
+ const stageRef=useRef<HTMLDivElement>(null),signalRef=useRef<SVGPathElement>(null),gradientRef=useRef<SVGLinearGradientElement>(null);
  const categoryMode=quote.lines.length>4&&!filter;
  const raw:Item[]=categoryMode?grouped.map(g=>({id:'group:'+g.name,name:g.name,category:g.lines[0].offer.category,lines:g.lines,group:g.name})):quote.lines.filter(l=>!filter||(groups[l.offer.category]??l.offer.category)===filter).map(l=>({id:l.need.need_id,name:label(l),category:l.offer.category,lines:[l]}));
  const pageSize=categoryMode?6:4,activePage=Math.min(page,Math.max(0,Math.ceil(raw.length/pageSize)-1)),items=raw.slice(activePage*pageSize,(activePage+1)*pageSize),coords=positions[items.length]??[];
  const centerY=items.length===1?62:45;
  const signature=JSON.stringify(items.map(i=>[i.id,...i.lines.map(l=>[l.offer.offer_id,l.packs,l.goods_total_rub,l.fulfilled_quantity])]));
- // Single continuously travelling signal; CSS pixels keep it circular on every aspect ratio.
+ // A single, tapered wave packet travels along the active connection.
+ // All dimensions of the wave are in screen pixels, independent of the SVG aspect ratio.
  useEffect(()=>{
-  const stage=stageRef.current,dot=signalRef.current;
-  if(!stage||!dot||!items.length)return;
+  const stage=stageRef.current,wave=signalRef.current,gradient=gradientRef.current;
+  if(!stage||!wave||!gradient||!items.length)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let raf=0,visible=false,index=0,start:number|null=null,dirty=true;
-  const travel=880,pause=500;
-  type Segment={path:SVGPathElement;from:number;to:number;length:number};
+  let raf=0,visible=false,index=0,start:number|null=null,dirty=true,lastFrame=0;
+  const travel=1080,pause=500;
+  type Segment={path:SVGPathElement;from:number;to:number;matrix:DOMMatrix;inverse:DOMMatrix;pixels:number};
   let segment:Segment|null=null;
-  function hide(){if(dot)dot.style.opacity='0';}
+  function hide(){if(wave){wave.style.opacity='0';wave.setAttribute('d','');}if(stage){stage.style.setProperty('--om-arrival','0');stage.style.setProperty('--om-ring-scale','1');}}
   function measure():Segment|null{
    if(!stage)return null;
    const path=stage.querySelector<SVGPathElement>('[data-signal-path="'+index+'"]');
    const node=stage.querySelectorAll<HTMLElement>('.om-node')[index],center=stage.querySelector<HTMLElement>('.om-center');
    if(!path||!node||!center)return null;
-   const matrix=path.getScreenCTM();
-   if(!matrix)return null;
+   const matrix=path.getScreenCTM();if(!matrix)return null;
    const length=path.getTotalLength(),a=node.getBoundingClientRect(),b=center.getBoundingClientRect();
    const screen=(at:number)=>path.getPointAtLength(at).matrixTransform(matrix);
-   const outside=(at:number,r:DOMRect)=>{const p=screen(at);return Math.hypot(p.x-r.left-r.width/2,p.y-r.top-r.height/2)>=r.width/2+3;};
+   const outside=(at:number,r:DOMRect)=>{const p=screen(at);return Math.hypot(p.x-r.left-r.width/2,p.y-r.top-r.height/2)>=r.width/2+1;};
    let from=0,to=length;
-   for(let i=0;i<=80;i++){const at=length*i/80;if(outside(at,a)){from=at;break;}}
-   for(let i=80;i>=0;i--){const at=length*i/80;if(outside(at,b)){to=at;break;}}
-   return to>from?{path,from,to,length}:null;
+   for(let i=0;i<=100;i++){const at=length*i/100;if(outside(at,a)){from=at;break;}}
+   for(let i=100;i>=0;i--){const at=length*i/100;if(outside(at,b)){to=at;break;}}
+   if(to<=from)return null;
+   const p=screen(from),q=screen(to);
+   return {path,from,to,matrix,inverse:matrix.inverse(),pixels:Math.hypot(q.x-p.x,q.y-p.y)};
+  }
+  function draw(s:Segment,t:number){
+   if(!wave||!gradient)return;
+   const span=s.to-s.from;
+   // The leading crest enters first, followed by a gently fading, oscillating tail.
+   const packet=span*Math.min(.85,Math.max(.38,64/Math.max(1,s.pixels)));
+   const head=s.from+(span+packet)*t,tail=head-packet;
+   const lo=Math.max(s.from,tail),hi=Math.min(s.to,head);
+   if(hi-lo<.005){wave.style.opacity='0';wave.setAttribute('d','');return;}
+   const points:string[]=[];let first:DOMPoint|undefined,last:DOMPoint|undefined;
+   for(let j=0;j<=18;j++){
+    const at=lo+(hi-lo)*j/18,phase=(at-tail)/packet;
+    const base=s.path.getPointAtLength(at).matrixTransform(s.matrix);
+    const prev=s.path.getPointAtLength(Math.max(s.from,at-.75)).matrixTransform(s.matrix);
+    const next=s.path.getPointAtLength(Math.min(s.to,at+.75)).matrixTransform(s.matrix);
+    const dx=next.x-prev.x,dy=next.y-prev.y,n=Math.hypot(dx,dy)||1;
+    const envelope=Math.pow(Math.max(0,Math.sin(Math.PI*phase)),.85);
+    const amp=Math.min(4.0,Math.max(1.0,s.pixels*.075))*envelope;
+    const offset=Math.sin(phase*Math.PI*3.1)*amp;
+    const p=new DOMPoint(base.x-dy/n*offset,base.y+dx/n*offset).matrixTransform(s.inverse);
+    if(j===0)first=p;if(j===18)last=p;
+    points.push((j?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2));
+   }
+   if(!first||!last)return;
+   gradient.setAttribute('x1',String(first.x));gradient.setAttribute('y1',String(first.y));gradient.setAttribute('x2',String(last.x));gradient.setAttribute('y2',String(last.y));
+   wave.setAttribute('d',points.join(' '));
+   wave.style.opacity=String(Math.min(1,t*9,(1-t)*9));
   }
   function frame(now:number){
    raf=0;
-   if(!visible||document.hidden||motion.matches||!stage||!dot){hide();start=null;return;}
+   if(!visible||document.hidden||motion.matches||!stage||!wave){hide();start=null;return;}
    if(start===null){start=now;dirty=true;}
    let elapsed=now-start;
    if(elapsed>=travel+pause){const steps=Math.floor(elapsed/(travel+pause));index=(index+steps)%items.length;start+=steps*(travel+pause);elapsed=now-start;dirty=true;}
-   if(dirty){segment=measure();dirty=false;}
-   dot.dataset.cycleIndex=String(index);
-   dot.dataset.phase=elapsed<travel?'travel':'pause';
-   if(segment&&elapsed<travel){
-    const t=Math.min(1,elapsed/travel),p=segment.path.getPointAtLength(segment.from+(segment.to-segment.from)*t);
-    dot.style.left=(p.x/10)+'%';dot.style.top=(p.y/7)+'%';dot.style.opacity=String(Math.min(1,t*12,(1-t)*12));
-   }else hide();
+   wave.dataset.cycleIndex=String(index);wave.dataset.phase=elapsed<travel?'travel':'pause';
+   if(now-lastFrame>=28||dirty){
+    if(dirty){segment=measure();dirty=false;}
+    if(segment&&elapsed<travel){draw(segment,elapsed/travel);stage.style.setProperty('--om-arrival','0');}
+    else{
+     wave.style.opacity='0';wave.setAttribute('d','');
+     const ring=Math.max(0,Math.min(1,(elapsed-travel)/420));
+     stage.style.setProperty('--om-arrival',String((1-ring)*.48));
+     stage.style.setProperty('--om-ring-scale',String(1+ring*.13));
+    }
+    lastFrame=now;
+   }
    raf=requestAnimationFrame(frame);
   }
   function sync(){if(raf)cancelAnimationFrame(raf);raf=0;hide();start=null;dirty=true;if(visible&&!document.hidden&&!motion.matches)raf=requestAnimationFrame(frame);}
-  const io=new IntersectionObserver(entries=>{visible=Boolean(entries[0]?.isIntersecting);sync();},{threshold:.08});
-  io.observe(stage);
+  const io=new IntersectionObserver(entries=>{visible=Boolean(entries[0]?.isIntersecting);sync();},{threshold:.08});io.observe(stage);
   const ro=new ResizeObserver(()=>{dirty=true;});ro.observe(stage);
   document.addEventListener('visibilitychange',sync);motion.addEventListener('change',sync);
   return()=>{cancelAnimationFrame(raf);io.disconnect();ro.disconnect();document.removeEventListener('visibilitychange',sync);motion.removeEventListener('change',sync);hide();};
@@ -82,8 +115,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  return <div className="om-root" data-testid="order-map">
   <div className="om-toolbar"><div><strong>{quote.lines.length} поз. · {grouped.length} катег.</strong><small>Нейронная карта закупки</small></div><div className="om-filters" aria-label="Категории"><button type="button" aria-pressed={!filter} onClick={()=>choose('')}>Все</button>{grouped.map(g=><button type="button" key={g.name} aria-pressed={filter===g.name} onClick={()=>choose(g.name)}>{g.name} <span>{g.lines.length}</span></button>)}</div></div>
   <div ref={stageRef} className="om-stage" data-count={items.length} data-grouped={categoryMode}>
-   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#bce6a0" strokeOpacity=".075" fill="none"/><circle cx="0" cy="0" r="1.1" fill="#bce6a0" opacity=".27"/></pattern><linearGradient id="om-edge" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#92bb80"/><stop offset="1" stopColor="#d1efaf"/></linearGradient><filter id="om-glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{Array.from({length:11},(_,i)=><path key={i} d={`M-20 ${574+i*9} C180 ${430+i*10},300 ${680+i*8},500 ${565+i*9} S840 ${500+i*9},1020 ${590+i*7}`} fill="none" stroke="#a1ce8e" strokeWidth=".7" opacity=".12"/>)}{coords.map(([x,y],i)=><g key={items[i].id}><path d={pathFor(x,y,centerY)} stroke="#9bd395" strokeWidth="7" opacity=".12" fill="none"/><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="url(#om-edge)" strokeWidth="1.6" opacity=".85" fill="none"/></g>)}</svg>
-   <span ref={signalRef} className="om-travel-signal" data-testid="order-signal" aria-hidden="true"/>
+   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern><linearGradient ref={gradientRef} id="om-wave" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#b8dda2" stopOpacity="0"/><stop offset=".2" stopColor="#a1d6a4" stopOpacity=".4"/><stop offset=".56" stopColor="#d0edb8"/><stop offset=".82" stopColor="#f4ffe4"/><stop offset="1" stopColor="#d9f6b8" stopOpacity=".35"/></linearGradient></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={signalRef} className="om-travel-signal" data-testid="order-signal" fill="none" stroke="url(#om-wave)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></svg>
    <div className="om-stage-label"><span className="om-live-dot"/> {categoryMode?'Категории заказа':filter||'Карта заказа'}<small> · {quote.source==='api'?'расчёт API':'демо-расчёт'}</small></div>
    <div className="om-center" style={{left:'50%',top:centerY+'%'}}><PurchaseIcon/><strong>Заказ</strong><b>{rub(quote.total_rub)}</b><small>{quote.mode==='single'?'Без доставки':`Доставка ${rub(quote.delivery_total_rub)}`}</small><span>{quote.suppliers.length} пост. · {quote.lines.length} поз.</span></div>
    {items.map((item,i)=>{const [x,y]=coords[i];const l=item.lines[0],goods=item.lines.reduce((sum,n)=>sum+n.goods_total_rub,0);return <button key={item.id} type="button" data-testid={item.group?'category-node':'product-node'} className={'om-node'+(current?.id===item.id?' om-selected':'')} style={{left:x+'%',top:y+'%'}} aria-label={item.group?`${item.name}, ${item.lines.length} позиций. Открыть категорию`:`${l.offer.name}, поставщик ${l.offer.supplier_id}, ${rub(goods)}. Подробности`} aria-pressed={current?.id===item.id} onClick={()=>item.group?choose(item.group):setSelected(item.id)}>

@@ -53,5 +53,31 @@
  .neural-preview-shell .om-detail-actions .button{min-height:38px}
 }
 
-.om-travel-signal{position:absolute;z-index:3;pointer-events:none;width:8px;height:8px;border-radius:50%;background:#f1ffdb;box-shadow:0 0 5px 2px #c9ffa9,0 0 15px 5px #93e97688;transform:translate(-50%,-50%);opacity:0}
+.om-travel-signal{pointer-events:none;opacity:0;filter:drop-shadow(0 0 3px #c5f3af88)}
 @media(prefers-reduced-motion:reduce){.om-travel-signal{display:none}}
+
+/* Quiet botanical palette: a calm graph, not a neon dashboard. */
+.om-stage{background:radial-gradient(ellipse at 50% 40%,#31563e 0%,#234633 48%,#1d3b2e 100%);border:1px solid #47634b;box-shadow:0 6px 20px #1f3a2410}
+.om-stage-label{border-color:transparent;background:transparent;padding-left:0;color:#dce8d7}
+.om-live-dot{width:5px;height:5px;background:#a5c79a;box-shadow:none}
+.om-center{border:1px solid #b2d3a1;background:radial-gradient(circle at 50% 15%,#4c7450 0%,#32583e 60%,#294a36 100%);box-shadow:0 0 0 5px #acc99b10,0 6px 20px #102e1e30;gap:4px}
+.om-center:after{content:'';position:absolute;inset:-1px;border:1px solid #e0f5ca;border-radius:50%;transform:scale(var(--om-ring-scale,1));opacity:var(--om-arrival,0);pointer-events:none}
+.om-node{border:1px solid #85a887;background:radial-gradient(circle at 45% 24%,#3e6346 0%,#31543e 60%,#294735 100%);box-shadow:0 5px 16px #132e201e;gap:4px}
+.om-node:hover,.om-node.om-selected{border-color:#c3dfb2;box-shadow:0 0 0 3px #c3dfb214,0 6px 16px #132e2033}
+.om-portrait{height:51%;width:89%}
+.om-portrait canvas{filter:drop-shadow(0 4px 5px #152c1d55)}
+.om-node strong{font-weight:600}.om-node small{color:#e4eedf}
+.om-supplier-tag{border:0;background:transparent;padding:1px 3px;color:#c3d4b8;font-size:clamp(9px,1.5cqw,11px);margin-top:1px}
+.om-stage-foot{color:#b4c7b1}
+.om-filters button{border-color:#e0e4d7;background:#f8f7f0}
+.om-filters button[aria-pressed=true]{border-color:#a9bc9c;background:#e8eddf}
+@media(min-width:901px){
+ .om-stage[data-count="2"] .om-node,.om-stage[data-count="3"] .om-node{width:clamp(104px,23cqw,186px)}
+ .om-stage[data-count="2"] .om-center,.om-stage[data-count="3"] .om-center{width:clamp(116px,23cqw,190px)}
+}
+@media(max-width:900px){
+ .neural-preview-shell .om-stage .om-node{width:clamp(84px,26cqw,143px)}
+ .neural-preview-shell .om-stage .om-center{width:clamp(102px,27cqw,143px)}
+ .neural-preview-shell .om-stage[data-count="4"] .om-node,.neural-preview-shell .om-stage[data-count="5"] .om-node,.neural-preview-shell .om-stage[data-count="6"] .om-node{width:clamp(75px,22cqw,125px)}
+ .neural-preview-shell .om-stage-label{padding:0;top:13px;left:12px}
+}
