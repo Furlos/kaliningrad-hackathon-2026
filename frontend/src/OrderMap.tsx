@@ -34,14 +34,15 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
   if(!stage||!graph||!items.length)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const paths=Array.from(graph.querySelectorAll<SVGPathElement>('[data-signal-path]'));
-  const original=paths.map(p=>p.getAttribute('d')??'');
+  const original=paths.map(p=>p.getAttribute('data-base-d')??p.getAttribute('d')??'');
+  let resting=[...original];
   const duration=1900,pause=500;
   let raf=0,start:number|null=null,visible=false,index=-1;
   type Sample={x:number;y:number;nx:number;ny:number;u:number};
   type Edge={samples:Sample[];inverse:DOMMatrix;amplitude:number};
-  let geometry:Edge|null=null,dirty=true;
+  let geometries:(Edge|null)[]=[],geometry:Edge|null=null,dirty=true;
   function reset(){
-   paths.forEach((path,i)=>{path.setAttribute('d',original[i]);path.removeAttribute('data-active');});
+   paths.forEach((path,i)=>{path.setAttribute('d',resting[i]);path.removeAttribute('data-active');});
    graph?.setAttribute('data-phase','rest');
    stage?.style.setProperty('--om-arrival','0');
   }
@@ -68,6 +69,25 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    }
    return {samples,inverse:matrix.inverse(),amplitude:Math.max(7,Math.min(18,pixels*.22))};
   }
+  // Permanent, fine serpentine links. Their amplitude tapers at both rims,
+  // especially near the receiving order. The moving disturbance is additive.
+  function restOffset(edge:Edge,u:number){
+   if(u<=0||u>=1)return 0;
+   return Math.min(9,edge.amplitude*.72)*Math.pow(Math.sin(Math.PI*u),.65)*Math.pow(1-u,.45)*Math.sin(2*Math.PI*1.65*u);
+  }
+  function restPath(edge:Edge){
+   return edge.samples.map((p,j)=>{
+    const offset=restOffset(edge,p.u);
+    const v=new DOMPoint(p.x+p.nx*offset,p.y+p.ny*offset).matrixTransform(edge.inverse);
+    return (j?'L':'M')+v.x.toFixed(2)+' '+v.y.toFixed(2);
+   }).join(' ');
+  }
+  function rebuild(){
+   geometries=paths.map((_,i)=>measure(i));
+   resting=geometries.map((edge,i)=>edge?restPath(edge):original[i]);
+   paths.forEach((path,i)=>{path.setAttribute('data-rest-d',resting[i]);path.setAttribute('d',resting[i]);});
+   reset();
+  }
   function draw(edge:Edge,t:number){
    const path=paths[index];if(!path||!graph)return;
    // A plucked elastic connection: local displacement grows, reverses and
@@ -92,7 +112,8 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
      offset=edge.amplitude*life*envelope*distanceDamping*taper*(crest-.82*trough+.30*rebound);
     }
     maxBend=Math.max(maxBend,Math.abs(offset));
-    const v=new DOMPoint(p.x+p.nx*offset,p.y+p.ny*offset).matrixTransform(edge.inverse);
+    const total=restOffset(edge,u)+offset;
+    const v=new DOMPoint(p.x+p.nx*total,p.y+p.ny*total).matrixTransform(edge.inverse);
     return (j?'L':'M')+v.x.toFixed(2)+' '+v.y.toFixed(2);
    }).join(' ');
    path.setAttribute('d',d);path.setAttribute('data-active','true');
@@ -103,14 +124,13 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    if(!visible||document.hidden||motion.matches){reset();start=null;return;}
    if(start===null)start=now;
    const elapsed=now-start,cycle=Math.floor(elapsed/(duration+pause)),local=elapsed%(duration+pause),next=cycle%paths.length;
-   if(next!==index||dirty){
-    reset();index=next;geometry=measure(index);dirty=false;
-   }
+   if(dirty){rebuild();dirty=false;index=-1;}
+   if(next!==index){reset();index=next;geometry=geometries[index]??null;}
    graph!.dataset.cycleIndex=String(index);
    if(local<duration&&geometry){
     graph!.dataset.phase='travel';draw(geometry,local/duration);stage!.style.setProperty('--om-arrival','0');
    }else{
-    if(paths[index].hasAttribute('data-active')){paths[index].setAttribute('d',original[index]);paths[index].removeAttribute('data-active');}
+    if(paths[index].hasAttribute('data-active')){paths[index].setAttribute('d',resting[index]);paths[index].removeAttribute('data-active');}
     graph!.dataset.phase='pause';graph!.dataset.bend='0';
     const ring=Math.max(0,Math.min(1,(local-duration)/440));
     stage!.style.setProperty('--om-arrival',String((1-ring)*.6));stage!.style.setProperty('--om-ring-scale',String(1+ring*.18));
@@ -119,7 +139,8 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
   }
   function sync(){cancelAnimationFrame(raf);raf=0;reset();start=null;index=-1;dirty=true;if(visible&&!document.hidden&&!motion.matches)raf=requestAnimationFrame(frame);}
   const io=new IntersectionObserver(entries=>{visible=Boolean(entries[0]?.isIntersecting);sync();},{threshold:.08});io.observe(stage);
-  const ro=new ResizeObserver(()=>{dirty=true;});ro.observe(stage);
+  rebuild();dirty=false;
+  const ro=new ResizeObserver(()=>{dirty=true;if(!visible||motion.matches){rebuild();dirty=false;}});ro.observe(stage);
   document.addEventListener('visibilitychange',sync);motion.addEventListener('change',sync);
   return()=>{cancelAnimationFrame(raf);io.disconnect();ro.disconnect();document.removeEventListener('visibilitychange',sync);motion.removeEventListener('change',sync);reset();};
  },[signature,items.length,centerY]);
@@ -130,7 +151,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  return <div className="om-root" data-testid="order-map">
   <div className="om-toolbar"><div><strong>{quote.lines.length} поз. · {grouped.length} катег.</strong><small>Нейронная карта закупки</small></div><div className="om-filters" aria-label="Категории"><button type="button" aria-pressed={!filter} onClick={()=>choose('')}>Все</button>{grouped.map(g=><button type="button" key={g.name} aria-pressed={filter===g.name} onClick={()=>choose(g.name)}>{g.name} <span>{g.lines.length}</span></button>)}</div></div>
   <div ref={stageRef} className="om-stage" data-count={items.length} data-grouped={categoryMode}>
-   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern></defs><rect width="1000" height="700" fill="url(#om-grid)"/><g ref={animationRef} data-testid="order-signal" data-phase="rest">{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} className="om-elastic-link" stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}</g></svg>
+   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern></defs><rect width="1000" height="700" fill="url(#om-grid)"/><g ref={animationRef} data-testid="order-signal" data-phase="rest">{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} data-base-d={pathFor(x,y,centerY)} className="om-elastic-link" stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}</g></svg>
    <div className="om-stage-label"><span className="om-live-dot"/> {categoryMode?'Категории заказа':filter||'Карта заказа'}<small> · {quote.source==='api'?'расчёт API':'демо-расчёт'}</small></div>
    <div className="om-center" style={{left:'50%',top:centerY+'%'}}><PurchaseIcon/><strong>Заказ</strong><b>{rub(quote.total_rub)}</b><small>{quote.mode==='single'?'Без доставки':`Доставка ${rub(quote.delivery_total_rub)}`}</small><span>{quote.suppliers.length} пост. · {quote.lines.length} поз.</span></div>
    {items.map((item,i)=>{const [x,y]=coords[i];const l=item.lines[0],goods=item.lines.reduce((sum,n)=>sum+n.goods_total_rub,0);return <button key={item.id} type="button" data-testid={item.group?'category-node':'product-node'} className={'om-node'+(current?.id===item.id?' om-selected':'')} style={{left:x+'%',top:y+'%'}} aria-label={item.group?`${item.name}, ${item.lines.length} позиций. Открыть категорию`:`${l.offer.name}, поставщик ${l.offer.supplier_id}, ${rub(goods)}. Подробности`} aria-pressed={current?.id===item.id} onClick={()=>item.group?choose(item.group):setSelected(item.id)}>
