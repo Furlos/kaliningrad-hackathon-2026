@@ -37,6 +37,12 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
   await expect.poll(async()=> (await dot.getAttribute('d')??'').split('L').length,{timeout:5000}).toBeGreaterThan(35);
   await expect(map.locator('.om-wave-halo')).toHaveCount(1);
   await expect(map.locator('.om-wave-channel')).toHaveCount(1);
+  // Sample the same active edge over several actual browser frames.
+  const animated=await dot.evaluate(async el=>{
+   const frames:{d:string;edge:string;progress:number}[]=[];
+   for(let i=0;i<45;i++){await new Promise<void>(r=>requestAnimationFrame(()=>r()));if(el.getAttribute('data-phase')==='travel')frames.push({d:el.getAttribute('d')??'',edge:el.getAttribute('data-cycle-index')??'',progress:Number(el.getAttribute('data-progress'))});}
+   return frames.some((a,i)=>frames.slice(i+1).some(b=>a.edge===b.edge&&b.progress-a.progress>.08&&a.d.length>100&&b.d.length>100&&a.d!==b.d));
+  });expect(animated).toBe(true);
  }
  await map.getByTestId('product-node').filter({hasText:'Масло'}).click();await expect(map.getByLabel('Подробности товара')).toContainText('P022');
  await expect(map.getByLabel('Подробности товара')).toContainText('S5');

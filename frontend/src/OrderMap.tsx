@@ -35,8 +35,8 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
   if(!stage||!wave||!gradient||!glow||!channel||!items.length)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   let raf=0,visible=false,index=0,start:number|null=null,dirty=true,lastFrame=0;
-  const travel=1450,pause=500;
-  type Segment={path:SVGPathElement;from:number;to:number;matrix:DOMMatrix;inverse:DOMMatrix;pixels:number};
+  const travel=1700,pause=500;
+  type Segment={samples:{x:number;y:number;nx:number;ny:number;u:number}[];inverse:DOMMatrix;pixels:number};
   let segment:Segment|null=null;
   function clearWave(){for(const layer of [wave,glow,channel]){if(layer){layer.style.opacity='0';layer.setAttribute('d','');}}}
   function hide(){clearWave();if(stage){stage.style.setProperty('--om-arrival','0');stage.style.setProperty('--om-ring-scale','1');}}
@@ -53,42 +53,47 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    for(let i=0;i<=100;i++){const at=length*i/100;if(outside(at,a)){from=at;break;}}
    for(let i=100;i>=0;i--){const at=length*i/100;if(outside(at,b)){to=at;break;}}
    if(to<=from)return null;
-   const p=screen(from),q=screen(to);
-   return {path,from,to,matrix,inverse:matrix.inverse(),pixels:Math.hypot(q.x-p.x,q.y-p.y)};
+   const samples:Segment['samples']=[];
+   let pixels=0,previous:DOMPoint|undefined;
+   for(let j=0;j<=64;j++){
+    const at=from+(to-from)*j/64,p=screen(at),a=screen(Math.max(from,at-1)),b=screen(Math.min(to,at+1));
+    const dx=b.x-a.x,dy=b.y-a.y,n=Math.hypot(dx,dy)||1;
+    if(previous)pixels+=Math.hypot(p.x-previous.x,p.y-previous.y);
+    previous=p;samples.push({x:p.x,y:p.y,nx:-dy/n,ny:dx/n,u:j/64});
+   }
+   return {samples,inverse:matrix.inverse(),pixels};
   }
   function draw(s:Segment,t:number){
    if(!wave||!gradient||!glow||!channel)return;
-   const span=s.to-s.from;
-   // Long coherent wave train, rather than a tiny squiggle or traveling dot.
-   const packet=span*Math.min(1.05,Math.max(.78,92/Math.max(1,s.pixels)));
-   const head=s.from+(span+packet)*t,tail=head-packet;
-   const lo=Math.max(s.from,tail),hi=Math.min(s.to,head);
-   if(hi-lo<.005){clearWave();return;}
+   // Fixed sample positions, independent time-dependent carrier phase:
+   // each crest propagates toward the order, rather than translating a rigid shape.
+   const front=-.22+1.44*t;
+   const cycles=Math.max(1.7,Math.min(3.2,s.pixels/34));
+   const phaseTime=t*4.5;
+   const amplitude=Math.max(5,Math.min(12,s.pixels*.19));
    const points:string[]=[],baseline:string[]=[];
-   let first:DOMPoint|undefined,last:DOMPoint|undefined;
-   const cycles=Math.max(2.0,Math.min(3.4,s.pixels*.82/33));
-   const amplitude=Math.max(5.5,Math.min(12.5,s.pixels*.22));
-   for(let j=0;j<=42;j++){
-    const at=lo+(hi-lo)*j/42,phase=(at-tail)/packet;
-    const base=s.path.getPointAtLength(at).matrixTransform(s.matrix);
-    const prev=s.path.getPointAtLength(Math.max(s.from,at-.75)).matrixTransform(s.matrix);
-    const next=s.path.getPointAtLength(Math.min(s.to,at+.75)).matrixTransform(s.matrix);
-    const dx=next.x-prev.x,dy=next.y-prev.y,n=Math.hypot(dx,dy)||1;
-    const envelope=Math.pow(Math.max(0,Math.sin(Math.PI*phase)),.64);
-    // Keep the crest moving forward with the packet; taper at both node rims.
-    const edge=Math.min(1,(at-s.from)/span*10,(s.to-at)/span*10);
-    const offset=Math.sin(phase*Math.PI*2*cycles)*amplitude*envelope*edge;
-    const p=new DOMPoint(base.x-dy/n*offset,base.y+dx/n*offset).matrixTransform(s.inverse);
-    const b=base.matrixTransform(s.inverse);
-    if(j===0)first=b;if(j===42)last=b;
-    points.push((j?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2));
-    baseline.push((j?'L':'M')+b.x.toFixed(2)+' '+b.y.toFixed(2));
+   const fade=Math.min(1,t*9,(1-t)*9);
+   for(const p of s.samples){
+    const u=p.u,edge=Math.sin(Math.PI*u)**.65;
+    const packet=Math.exp(-Math.pow((u-front)/.32,2));
+    const carrier=Math.sin(2*Math.PI*(cycles*u-phaseTime));
+    const offset=amplitude*edge*packet*carrier;
+    const v=new DOMPoint(p.x+p.nx*offset,p.y+p.ny*offset).matrixTransform(s.inverse);
+    const b=new DOMPoint(p.x,p.y).matrixTransform(s.inverse);
+    points.push((points.length?'L':'M')+v.x.toFixed(2)+' '+v.y.toFixed(2));
+    baseline.push((baseline.length?'L':'M')+b.x.toFixed(2)+' '+b.y.toFixed(2));
    }
-   if(!first||!last)return;
-   gradient.setAttribute('x1',String(first.x));gradient.setAttribute('y1',String(first.y));gradient.setAttribute('x2',String(last.x));gradient.setAttribute('y2',String(last.y));
-   const d=points.join(' '),fade=Math.min(1,t*12,(1-t)*12);
+   const a=s.samples[0],b=s.samples[s.samples.length-1];
+   const p=new DOMPoint(a.x,a.y).matrixTransform(s.inverse),q=new DOMPoint(b.x,b.y).matrixTransform(s.inverse);
+   gradient.setAttribute('x1',String(p.x));gradient.setAttribute('y1',String(p.y));gradient.setAttribute('x2',String(q.x));gradient.setAttribute('y2',String(q.y));
+   const stops=gradient.querySelectorAll('stop');
+   // The light envelope moves in the same direction as the wave crests.
+   const offsets=[front-.42,front-.22,front,front+.16,front+.38];
+   stops.forEach((stop,i)=>stop.setAttribute('offset',String(Math.max(0,Math.min(1,offsets[i])))));
+   const d=points.join(' ');
    wave.setAttribute('d',d);glow.setAttribute('d',d);channel.setAttribute('d',baseline.join(' '));
-   wave.style.opacity=String(fade);glow.style.opacity=String(fade*.46);channel.style.opacity=String(fade*.44);
+   wave.style.opacity=String(fade);glow.style.opacity=String(fade*.48);channel.style.opacity=String(fade*.32);
+   wave.dataset.progress=t.toFixed(3);
   }
   function frame(now:number){
    raf=0;
@@ -97,7 +102,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    let elapsed=now-start;
    if(elapsed>=travel+pause){const steps=Math.floor(elapsed/(travel+pause));index=(index+steps)%items.length;start+=steps*(travel+pause);elapsed=now-start;dirty=true;}
    wave.dataset.cycleIndex=String(index);wave.dataset.phase=elapsed<travel?'travel':'pause';
-   if(now-lastFrame>=28||dirty){
+   if(now-lastFrame>=15||dirty){
     if(dirty){segment=measure();dirty=false;}
     if(segment&&elapsed<travel){draw(segment,elapsed/travel);stage.style.setProperty('--om-arrival','0');}
     else{
@@ -123,7 +128,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  return <div className="om-root" data-testid="order-map">
   <div className="om-toolbar"><div><strong>{quote.lines.length} поз. · {grouped.length} катег.</strong><small>Нейронная карта закупки</small></div><div className="om-filters" aria-label="Категории"><button type="button" aria-pressed={!filter} onClick={()=>choose('')}>Все</button>{grouped.map(g=><button type="button" key={g.name} aria-pressed={filter===g.name} onClick={()=>choose(g.name)}>{g.name} <span>{g.lines.length}</span></button>)}</div></div>
   <div ref={stageRef} className="om-stage" data-count={items.length} data-grouped={categoryMode}>
-   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern><linearGradient ref={gradientRef} id="om-wave" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#b8dda2" stopOpacity="0"/><stop offset=".16" stopColor="#a1d6a4" stopOpacity=".65"/><stop offset=".45" stopColor="#c3f5b1"/><stop offset=".78" stopColor="#f7ffe6"/><stop offset="1" stopColor="#e0ffc3" stopOpacity=".65"/></linearGradient></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={channelRef} className="om-wave-channel" fill="none" stroke="url(#om-wave)" strokeWidth="2.8" strokeLinecap="round" vectorEffect="non-scaling-stroke"/><path ref={glowRef} className="om-wave-halo" fill="none" stroke="url(#om-wave)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path ref={signalRef} className="om-travel-signal" data-testid="order-signal" fill="none" stroke="url(#om-wave)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></svg>
+   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern><linearGradient ref={gradientRef} id="om-wave" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#b8dda2" stopOpacity="0"/><stop offset=".16" stopColor="#a1d6a4" stopOpacity=".65"/><stop offset=".45" stopColor="#c3f5b1"/><stop offset=".78" stopColor="#f7ffe6"/><stop offset="1" stopColor="#e0ffc3" stopOpacity="0"/></linearGradient></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={channelRef} className="om-wave-channel" fill="none" stroke="url(#om-wave)" strokeWidth="2.8" strokeLinecap="round" vectorEffect="non-scaling-stroke"/><path ref={glowRef} className="om-wave-halo" fill="none" stroke="url(#om-wave)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path ref={signalRef} className="om-travel-signal" data-testid="order-signal" fill="none" stroke="url(#om-wave)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></svg>
    <div className="om-stage-label"><span className="om-live-dot"/> {categoryMode?'Категории заказа':filter||'Карта заказа'}<small> · {quote.source==='api'?'расчёт API':'демо-расчёт'}</small></div>
    <div className="om-center" style={{left:'50%',top:centerY+'%'}}><PurchaseIcon/><strong>Заказ</strong><b>{rub(quote.total_rub)}</b><small>{quote.mode==='single'?'Без доставки':`Доставка ${rub(quote.delivery_total_rub)}`}</small><span>{quote.suppliers.length} пост. · {quote.lines.length} поз.</span></div>
    {items.map((item,i)=>{const [x,y]=coords[i];const l=item.lines[0],goods=item.lines.reduce((sum,n)=>sum+n.goods_total_rub,0);return <button key={item.id} type="button" data-testid={item.group?'category-node':'product-node'} className={'om-node'+(current?.id===item.id?' om-selected':'')} style={{left:x+'%',top:y+'%'}} aria-label={item.group?`${item.name}, ${item.lines.length} позиций. Открыть категорию`:`${l.offer.name}, поставщик ${l.offer.supplier_id}, ${rub(goods)}. Подробности`} aria-pressed={current?.id===item.id} onClick={()=>item.group?choose(item.group):setSelected(item.id)}>

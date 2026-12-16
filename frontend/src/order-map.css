@@ -87,3 +87,7 @@
 .om-wave-halo{filter:blur(2.4px)}
 .om-travel-signal{filter:drop-shadow(0 0 1.5px #dcffc8)}
 @media(prefers-reduced-motion:reduce){.om-wave-channel,.om-wave-halo,.om-travel-signal{display:none}}
+
+/* Moving carrier phase, drawn every frame; no CSS transform on the wave itself. */
+.om-travel-signal,.om-wave-halo,.om-wave-channel{transition:none!important;animation:none!important}
+.om-wave-halo{filter:blur(1.8px)}
