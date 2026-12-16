@@ -25,6 +25,15 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
   return {overflow:document.documentElement.scrollWidth>innerWidth,clipped:circles.some(r=>r.left<parent.left-1||r.right>parent.right+1||r.top<parent.top-1||r.bottom>parent.bottom+1),overlap:circles.some((a,i)=>circles.slice(i+1).some(b=>Math.hypot((a.left+a.width/2)-(b.left+b.width/2),(a.top+a.height/2)-(b.top+b.height/2))<(a.width+b.width)/2-2))};
  });
  expect(layout).toEqual({overflow:false,clipped:false,overlap:false});
+ if(viewport.width===390||viewport.width===1440){
+  const dot=map.getByTestId('order-signal');await expect(dot).toHaveCount(1);
+  await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
+  await expect(dot).toHaveAttribute('data-phase','pause',{timeout:4000});
+  const index=await dot.getAttribute('data-cycle-index');
+  await expect(dot).not.toHaveAttribute('data-cycle-index',index!,{timeout:4000});
+  await page.waitForTimeout(4300);await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
+  await expect(dot).toHaveCount(1);
+ }
  await map.getByTestId('product-node').filter({hasText:'Масло'}).click();await expect(map.getByLabel('Подробности товара')).toContainText('P022');
  await expect(map.getByLabel('Подробности товара')).toContainText('S5');
  await stage.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('neural-'+viewport.width+'.png')});

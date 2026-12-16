@@ -52,3 +52,6 @@
  .neural-preview-shell .om-detail-heading>strong{font-size:17px}
  .neural-preview-shell .om-detail-actions .button{min-height:38px}
 }
+
+.om-travel-signal{position:absolute;z-index:3;pointer-events:none;width:8px;height:8px;border-radius:50%;background:#f1ffdb;box-shadow:0 0 5px 2px #c9ffa9,0 0 15px 5px #93e97688;transform:translate(-50%,-50%);opacity:0}
+@media(prefers-reduced-motion:reduce){.om-travel-signal{display:none}}
