@@ -26,23 +26,21 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
  });
  expect(layout).toEqual({overflow:false,clipped:false,overlap:false});
  if(viewport.width===390||viewport.width===1440){
-  const dot=map.getByTestId('order-signal');await expect(dot).toHaveCount(1);
-  await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
-  await expect.poll(async()=> (await dot.getAttribute('d')??'').includes('L'),{timeout:5000}).toBe(true);
-  await expect(dot).toHaveAttribute('data-phase','pause',{timeout:4000});
-  const index=await dot.getAttribute('data-cycle-index');
-  await expect(dot).not.toHaveAttribute('data-cycle-index',index!,{timeout:4000});
-  await page.waitForTimeout(4300);await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
-  await expect(dot).toHaveCount(1);
-  await expect.poll(async()=> (await dot.getAttribute('d')??'').split('L').length,{timeout:5000}).toBeGreaterThan(35);
-  await expect(map.locator('.om-wave-halo')).toHaveCount(1);
-  await expect(map.locator('.om-wave-channel')).toHaveCount(1);
-  // Sample the same active edge over several actual browser frames.
-  const animated=await dot.evaluate(async el=>{
-   const frames:{d:string;edge:string;progress:number}[]=[];
-   for(let i=0;i<45;i++){await new Promise<void>(r=>requestAnimationFrame(()=>r()));if(el.getAttribute('data-phase')==='travel')frames.push({d:el.getAttribute('d')??'',edge:el.getAttribute('data-cycle-index')??'',progress:Number(el.getAttribute('data-progress'))});}
-   return frames.some((a,i)=>frames.slice(i+1).some(b=>a.edge===b.edge&&b.progress-a.progress>.08&&a.d.length>100&&b.d.length>100&&a.d!==b.d));
-  });expect(animated).toBe(true);
+  const graph=map.getByTestId('order-signal');await expect(graph).toHaveCount(1);
+  // Watch actual connector geometry, not an overlay animation.
+  const metrics=await graph.evaluate(async el=>{
+   const frames:{edge:string;d:string;progress:number;bend:number}[]=[];
+   const start=performance.now();let rest=false,multiple=false;
+   while(performance.now()-start<5500){
+    await new Promise<void>(r=>requestAnimationFrame(()=>r()));
+    const active=el.querySelectorAll('[data-active=true]');
+    multiple ||= active.length>1;
+    if(el.getAttribute('data-phase')==='pause'&&active.length===0)rest=true;
+    if(active.length===1)frames.push({edge:el.getAttribute('data-cycle-index')??'',d:active[0].getAttribute('d')??'',progress:Number(el.getAttribute('data-progress')),bend:Number(el.getAttribute('data-bend'))});
+   }
+   const shapeChanges=frames.some((a,i)=>frames.slice(i+1).some(b=>a.edge===b.edge&&b.progress-a.progress>.15&&a.d!==b.d&&Math.abs(a.bend-b.bend)>2));
+   return {rest,multiple,shapeChanges,peak:Math.max(0,...frames.map(f=>f.bend)),edges:new Set(frames.map(f=>f.edge)).size};
+  });expect(metrics.rest).toBe(true);expect(metrics.multiple).toBe(false);expect(metrics.shapeChanges).toBe(true);expect(metrics.peak).toBeGreaterThan(3);expect(metrics.edges).toBeGreaterThan(1);
  }
  await map.getByTestId('product-node').filter({hasText:'Масло'}).click();await expect(map.getByLabel('Подробности товара')).toContainText('P022');
  await expect(map.getByLabel('Подробности товара')).toContainText('S5');
