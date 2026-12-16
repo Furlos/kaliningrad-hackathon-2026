@@ -81,3 +81,9 @@
  .neural-preview-shell .om-stage[data-count="4"] .om-node,.neural-preview-shell .om-stage[data-count="5"] .om-node,.neural-preview-shell .om-stage[data-count="6"] .om-node{width:clamp(75px,22cqw,125px)}
  .neural-preview-shell .om-stage-label{padding:0;top:13px;left:12px}
 }
+
+/* A single flowing wave: illuminated channel, soft halo and clear sine crest. */
+.om-wave-channel,.om-wave-halo,.om-travel-signal{pointer-events:none;opacity:0}
+.om-wave-halo{filter:blur(2.4px)}
+.om-travel-signal{filter:drop-shadow(0 0 1.5px #dcffc8)}
+@media(prefers-reduced-motion:reduce){.om-wave-channel,.om-wave-halo,.om-travel-signal{display:none}}

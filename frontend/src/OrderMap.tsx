@@ -22,7 +22,7 @@ function PurchaseIcon(){return <svg viewBox="0 0 32 32" width="31" height="31" f
 export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;suppliers:SupplierInfo[];onCompare:(line:BasketLine)=>void;onList:()=>void}){
  const grouped=useMemo(()=>{const map=new Map<string,BasketLine[]>();for(const line of quote.lines){const key=groups[line.offer.category]??line.offer.category;map.set(key,[...(map.get(key)??[]),line]);}return [...map.entries()].map(([name,lines]):Group=>({name,lines}));},[quote.lines]);
  const [filter,setFilter]=useState(''),[page,setPage]=useState(0),[selected,setSelected]=useState('');
- const stageRef=useRef<HTMLDivElement>(null),signalRef=useRef<SVGPathElement>(null),gradientRef=useRef<SVGLinearGradientElement>(null);
+ const stageRef=useRef<HTMLDivElement>(null),signalRef=useRef<SVGPathElement>(null),gradientRef=useRef<SVGLinearGradientElement>(null),glowRef=useRef<SVGPathElement>(null),channelRef=useRef<SVGPathElement>(null);
  const categoryMode=quote.lines.length>4&&!filter;
  const raw:Item[]=categoryMode?grouped.map(g=>({id:'group:'+g.name,name:g.name,category:g.lines[0].offer.category,lines:g.lines,group:g.name})):quote.lines.filter(l=>!filter||(groups[l.offer.category]??l.offer.category)===filter).map(l=>({id:l.need.need_id,name:label(l),category:l.offer.category,lines:[l]}));
  const pageSize=categoryMode?6:4,activePage=Math.min(page,Math.max(0,Math.ceil(raw.length/pageSize)-1)),items=raw.slice(activePage*pageSize,(activePage+1)*pageSize),coords=positions[items.length]??[];
@@ -31,14 +31,15 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  // A single, tapered wave packet travels along the active connection.
  // All dimensions of the wave are in screen pixels, independent of the SVG aspect ratio.
  useEffect(()=>{
-  const stage=stageRef.current,wave=signalRef.current,gradient=gradientRef.current;
-  if(!stage||!wave||!gradient||!items.length)return;
+  const stage=stageRef.current,wave=signalRef.current,gradient=gradientRef.current,glow=glowRef.current,channel=channelRef.current;
+  if(!stage||!wave||!gradient||!glow||!channel||!items.length)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   let raf=0,visible=false,index=0,start:number|null=null,dirty=true,lastFrame=0;
-  const travel=1080,pause=500;
+  const travel=1450,pause=500;
   type Segment={path:SVGPathElement;from:number;to:number;matrix:DOMMatrix;inverse:DOMMatrix;pixels:number};
   let segment:Segment|null=null;
-  function hide(){if(wave){wave.style.opacity='0';wave.setAttribute('d','');}if(stage){stage.style.setProperty('--om-arrival','0');stage.style.setProperty('--om-ring-scale','1');}}
+  function clearWave(){for(const layer of [wave,glow,channel]){if(layer){layer.style.opacity='0';layer.setAttribute('d','');}}}
+  function hide(){clearWave();if(stage){stage.style.setProperty('--om-arrival','0');stage.style.setProperty('--om-ring-scale','1');}}
   function measure():Segment|null{
    if(!stage)return null;
    const path=stage.querySelector<SVGPathElement>('[data-signal-path="'+index+'"]');
@@ -56,31 +57,38 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
    return {path,from,to,matrix,inverse:matrix.inverse(),pixels:Math.hypot(q.x-p.x,q.y-p.y)};
   }
   function draw(s:Segment,t:number){
-   if(!wave||!gradient)return;
+   if(!wave||!gradient||!glow||!channel)return;
    const span=s.to-s.from;
-   // The leading crest enters first, followed by a gently fading, oscillating tail.
-   const packet=span*Math.min(.85,Math.max(.38,64/Math.max(1,s.pixels)));
+   // Long coherent wave train, rather than a tiny squiggle or traveling dot.
+   const packet=span*Math.min(1.05,Math.max(.78,92/Math.max(1,s.pixels)));
    const head=s.from+(span+packet)*t,tail=head-packet;
    const lo=Math.max(s.from,tail),hi=Math.min(s.to,head);
-   if(hi-lo<.005){wave.style.opacity='0';wave.setAttribute('d','');return;}
-   const points:string[]=[];let first:DOMPoint|undefined,last:DOMPoint|undefined;
-   for(let j=0;j<=18;j++){
-    const at=lo+(hi-lo)*j/18,phase=(at-tail)/packet;
+   if(hi-lo<.005){clearWave();return;}
+   const points:string[]=[],baseline:string[]=[];
+   let first:DOMPoint|undefined,last:DOMPoint|undefined;
+   const cycles=Math.max(2.0,Math.min(3.4,s.pixels*.82/33));
+   const amplitude=Math.max(5.5,Math.min(12.5,s.pixels*.22));
+   for(let j=0;j<=42;j++){
+    const at=lo+(hi-lo)*j/42,phase=(at-tail)/packet;
     const base=s.path.getPointAtLength(at).matrixTransform(s.matrix);
     const prev=s.path.getPointAtLength(Math.max(s.from,at-.75)).matrixTransform(s.matrix);
     const next=s.path.getPointAtLength(Math.min(s.to,at+.75)).matrixTransform(s.matrix);
     const dx=next.x-prev.x,dy=next.y-prev.y,n=Math.hypot(dx,dy)||1;
-    const envelope=Math.pow(Math.max(0,Math.sin(Math.PI*phase)),.85);
-    const amp=Math.min(4.0,Math.max(1.0,s.pixels*.075))*envelope;
-    const offset=Math.sin(phase*Math.PI*3.1)*amp;
+    const envelope=Math.pow(Math.max(0,Math.sin(Math.PI*phase)),.64);
+    // Keep the crest moving forward with the packet; taper at both node rims.
+    const edge=Math.min(1,(at-s.from)/span*10,(s.to-at)/span*10);
+    const offset=Math.sin(phase*Math.PI*2*cycles)*amplitude*envelope*edge;
     const p=new DOMPoint(base.x-dy/n*offset,base.y+dx/n*offset).matrixTransform(s.inverse);
-    if(j===0)first=p;if(j===18)last=p;
+    const b=base.matrixTransform(s.inverse);
+    if(j===0)first=b;if(j===42)last=b;
     points.push((j?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2));
+    baseline.push((j?'L':'M')+b.x.toFixed(2)+' '+b.y.toFixed(2));
    }
    if(!first||!last)return;
    gradient.setAttribute('x1',String(first.x));gradient.setAttribute('y1',String(first.y));gradient.setAttribute('x2',String(last.x));gradient.setAttribute('y2',String(last.y));
-   wave.setAttribute('d',points.join(' '));
-   wave.style.opacity=String(Math.min(1,t*9,(1-t)*9));
+   const d=points.join(' '),fade=Math.min(1,t*12,(1-t)*12);
+   wave.setAttribute('d',d);glow.setAttribute('d',d);channel.setAttribute('d',baseline.join(' '));
+   wave.style.opacity=String(fade);glow.style.opacity=String(fade*.46);channel.style.opacity=String(fade*.44);
   }
   function frame(now:number){
    raf=0;
@@ -93,10 +101,10 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
     if(dirty){segment=measure();dirty=false;}
     if(segment&&elapsed<travel){draw(segment,elapsed/travel);stage.style.setProperty('--om-arrival','0');}
     else{
-     wave.style.opacity='0';wave.setAttribute('d','');
+     clearWave();
      const ring=Math.max(0,Math.min(1,(elapsed-travel)/420));
-     stage.style.setProperty('--om-arrival',String((1-ring)*.48));
-     stage.style.setProperty('--om-ring-scale',String(1+ring*.13));
+     stage.style.setProperty('--om-arrival',String((1-ring)*.65));
+     stage.style.setProperty('--om-ring-scale',String(1+ring*.18));
     }
     lastFrame=now;
    }
@@ -115,7 +123,7 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
  return <div className="om-root" data-testid="order-map">
   <div className="om-toolbar"><div><strong>{quote.lines.length} поз. · {grouped.length} катег.</strong><small>Нейронная карта закупки</small></div><div className="om-filters" aria-label="Категории"><button type="button" aria-pressed={!filter} onClick={()=>choose('')}>Все</button>{grouped.map(g=><button type="button" key={g.name} aria-pressed={filter===g.name} onClick={()=>choose(g.name)}>{g.name} <span>{g.lines.length}</span></button>)}</div></div>
   <div ref={stageRef} className="om-stage" data-count={items.length} data-grouped={categoryMode}>
-   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern><linearGradient ref={gradientRef} id="om-wave" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#b8dda2" stopOpacity="0"/><stop offset=".2" stopColor="#a1d6a4" stopOpacity=".4"/><stop offset=".56" stopColor="#d0edb8"/><stop offset=".82" stopColor="#f4ffe4"/><stop offset="1" stopColor="#d9f6b8" stopOpacity=".35"/></linearGradient></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={signalRef} className="om-travel-signal" data-testid="order-signal" fill="none" stroke="url(#om-wave)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></svg>
+   <svg className="om-background" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true"><defs><pattern id="om-grid" width="42" height="42" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.15" fill="#c6dfbd" opacity=".14"/></pattern><linearGradient ref={gradientRef} id="om-wave" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#b8dda2" stopOpacity="0"/><stop offset=".16" stopColor="#a1d6a4" stopOpacity=".65"/><stop offset=".45" stopColor="#c3f5b1"/><stop offset=".78" stopColor="#f7ffe6"/><stop offset="1" stopColor="#e0ffc3" stopOpacity=".65"/></linearGradient></defs><rect width="1000" height="700" fill="url(#om-grid)"/>{coords.map(([x,y],i)=><g key={items[i].id}><path data-signal-path={i} d={pathFor(x,y,centerY)} stroke="#a4c5a0" strokeWidth="1.25" opacity=".50" vectorEffect="non-scaling-stroke" fill="none"/></g>)}<path ref={channelRef} className="om-wave-channel" fill="none" stroke="url(#om-wave)" strokeWidth="2.8" strokeLinecap="round" vectorEffect="non-scaling-stroke"/><path ref={glowRef} className="om-wave-halo" fill="none" stroke="url(#om-wave)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><path ref={signalRef} className="om-travel-signal" data-testid="order-signal" fill="none" stroke="url(#om-wave)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/></svg>
    <div className="om-stage-label"><span className="om-live-dot"/> {categoryMode?'Категории заказа':filter||'Карта заказа'}<small> · {quote.source==='api'?'расчёт API':'демо-расчёт'}</small></div>
    <div className="om-center" style={{left:'50%',top:centerY+'%'}}><PurchaseIcon/><strong>Заказ</strong><b>{rub(quote.total_rub)}</b><small>{quote.mode==='single'?'Без доставки':`Доставка ${rub(quote.delivery_total_rub)}`}</small><span>{quote.suppliers.length} пост. · {quote.lines.length} поз.</span></div>
    {items.map((item,i)=>{const [x,y]=coords[i];const l=item.lines[0],goods=item.lines.reduce((sum,n)=>sum+n.goods_total_rub,0);return <button key={item.id} type="button" data-testid={item.group?'category-node':'product-node'} className={'om-node'+(current?.id===item.id?' om-selected':'')} style={{left:x+'%',top:y+'%'}} aria-label={item.group?`${item.name}, ${item.lines.length} позиций. Открыть категорию`:`${l.offer.name}, поставщик ${l.offer.supplier_id}, ${rub(goods)}. Подробности`} aria-pressed={current?.id===item.id} onClick={()=>item.group?choose(item.group):setSelected(item.id)}>

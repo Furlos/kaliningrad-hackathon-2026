@@ -34,6 +34,9 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
   await expect(dot).not.toHaveAttribute('data-cycle-index',index!,{timeout:4000});
   await page.waitForTimeout(4300);await expect(dot).toHaveAttribute('data-phase','travel',{timeout:4000});
   await expect(dot).toHaveCount(1);
+  await expect.poll(async()=> (await dot.getAttribute('d')??'').split('L').length,{timeout:5000}).toBeGreaterThan(35);
+  await expect(map.locator('.om-wave-halo')).toHaveCount(1);
+  await expect(map.locator('.om-wave-channel')).toHaveCount(1);
  }
  await map.getByTestId('product-node').filter({hasText:'Масло'}).click();await expect(map.getByLabel('Подробности товара')).toContainText('P022');
  await expect(map.getByLabel('Подробности товара')).toContainText('S5');
