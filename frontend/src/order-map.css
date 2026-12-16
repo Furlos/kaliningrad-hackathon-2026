@@ -25,3 +25,6 @@
 .order-section>.section-title:has(.om-view-switch){flex-wrap:wrap;gap:7px}.order-section>.section-title:has(.om-view-switch) .order-status{font-size:10px}
 @media(max-width:720px){.om-stage{height:510px}.om-view-switch{margin-left:0}.om-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.om-detail-supplier{flex-wrap:wrap}.om-stage-label{top:12px;left:10px}.om-stage-foot{font-size:9px}.om-node{width:clamp(87px,29cqw,175px)}.om-center{width:clamp(108px,32cqw,180px)}.om-stage[data-count="4"] .om-node,.om-stage[data-count="5"] .om-node,.om-stage[data-count="6"] .om-node{width:clamp(78px,25cqw,135px)}}
 @media(prefers-reduced-motion:reduce){.om-node,.om-portrait canvas{transition:none}}
+
+/* Keep the map usable inside a narrow desktop workspace as well as on phones. */
+@container (max-width:380px){.om-node strong{font-size:11px}.om-node small{font-size:10px}.om-supplier-tag{font-size:9px;padding:3px 4px}.om-center b{font-size:18px}.om-stage-label{font-size:10px}.om-stage-label small{font-size:9px}.om-stage-foot{font-size:9px}}
