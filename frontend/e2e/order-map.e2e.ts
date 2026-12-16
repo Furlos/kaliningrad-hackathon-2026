@@ -6,7 +6,12 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
  await page.setViewportSize(viewport);
  await page.goto('/app');await expect(page.getByRole('heading',{name:'Рабочая область закупки'})).toBeVisible();
  await expect(page.getByText(/Backend · rules|Backend API · rules/i).first()).toBeVisible();
+ await expect(page.locator('.getting-started,.example-list')).toHaveCount(0);
  const open=page.getByRole('button',{name:'Открыть помощника'});if(await open.isVisible())await open.click();
+ await page.locator('.assistant-examples summary').click();
+ await page.getByRole('button',{name:'Масло, молоко и яйца',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Сообщение для помощника'})).toHaveValue(sample+'.');
+ await page.locator('.assistant-examples summary').click();
  await page.getByRole('textbox',{name:'Сообщение для помощника'}).fill(sample);
  await page.getByRole('button',{name:/Отправить/}).click();
  const close=page.getByRole('button',{name:'Закрыть помощника'});if(await close.isVisible())await close.click();
@@ -14,6 +19,7 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
  await expect(map.locator('.om-center')).toContainText('2 900 ₽');
  await expect(map.locator('canvas[data-ready=true]')).toHaveCount(3,{timeout:15000});
  const stage=map.locator('.om-stage');await stage.scrollIntoViewIfNeeded();
+ if(viewport.width<=900){const mobile=await page.evaluate(()=>{const trigger=document.querySelector('.mobile-chat-trigger')!,bar=document.querySelector('.topbar')!,footer=document.querySelector('.workspace-footer')!,stage=document.querySelector('.om-stage')!;const a=trigger.getBoundingClientRect(),b=bar.getBoundingClientRect();return {buttonInHeader:bar.contains(trigger)&&a.left>=b.left&&a.right<=b.right+1&&a.top>=b.top&&a.bottom<=b.bottom+1,footerBelow:footer.getBoundingClientRect().top>=stage.getBoundingClientRect().bottom-1,buttonPosition:getComputedStyle(trigger).position,footerPosition:getComputedStyle(footer).position};});expect(mobile).toEqual({buttonInHeader:true,footerBelow:true,buttonPosition:'static',footerPosition:'static'});}
  const layout=await stage.evaluate(el=>{
   const parent=el.getBoundingClientRect(),circles=[...el.querySelectorAll('.om-node,.om-center')].map(e=>e.getBoundingClientRect());
   return {overflow:document.documentElement.scrollWidth>innerWidth,clipped:circles.some(r=>r.left<parent.left-1||r.right>parent.right+1||r.top<parent.top-1||r.bottom>parent.bottom+1),overlap:circles.some((a,i)=>circles.slice(i+1).some(b=>Math.hypot((a.left+a.width/2)-(b.left+b.width/2),(a.top+a.height/2)-(b.top+b.height/2))<(a.width+b.width)/2-2))};

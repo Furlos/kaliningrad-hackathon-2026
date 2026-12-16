@@ -28,3 +28,27 @@
 
 /* Keep the map usable inside a narrow desktop workspace as well as on phones. */
 @container (max-width:380px){.om-node strong{font-size:11px}.om-node small{font-size:10px}.om-supplier-tag{font-size:9px;padding:3px 4px}.om-center b{font-size:18px}.om-stage-label{font-size:10px}.om-stage-label small{font-size:9px}.om-stage-foot{font-size:9px}}
+
+
+/* Compact map at phone/tablet sizes, independent of desktop geometry. */
+@media(max-width:900px){
+ .neural-preview-shell .om-root{gap:9px}
+ .neural-preview-shell .om-view-switch{margin-left:auto;padding:2px;gap:2px;border-radius:9px}
+ .neural-preview-shell .om-view-switch button{font-size:11px;min-height:34px;padding:5px 8px;border-radius:7px;gap:4px}
+ .neural-preview-shell .om-view-switch button svg{width:13px;height:13px}
+ .neural-preview-shell .om-toolbar{gap:6px}
+ .neural-preview-shell .om-toolbar>div:first-child{display:none}
+ .neural-preview-shell .om-filters{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px;scrollbar-width:thin}
+ .neural-preview-shell .om-filters button{flex:0 0 auto;min-height:30px;font-size:11px;padding:4px 8px;white-space:nowrap}
+ .neural-preview-shell .om-stage{height:clamp(410px,72vw,520px);border-radius:14px}
+ .neural-preview-shell .om-stage .om-center{width:clamp(102px,28cqw,150px)}
+ .neural-preview-shell .om-stage .om-node{width:clamp(84px,27cqw,150px)}
+ .neural-preview-shell .om-stage[data-count="4"] .om-node,.neural-preview-shell .om-stage[data-count="5"] .om-node,.neural-preview-shell .om-stage[data-count="6"] .om-node{width:clamp(75px,23cqw,130px)}
+ .neural-preview-shell .om-stage-label{font-size:10px;top:10px;left:10px;padding:5px 8px}
+ .neural-preview-shell .om-stage-foot{font-size:9px;bottom:8px}
+ .neural-preview-shell .om-detail,.neural-preview-shell .om-suppliers{padding:12px}
+ .neural-preview-shell .om-detail-heading{align-items:flex-start}
+ .neural-preview-shell .om-detail h3,.neural-preview-shell .om-suppliers h3{font-size:16px}
+ .neural-preview-shell .om-detail-heading>strong{font-size:17px}
+ .neural-preview-shell .om-detail-actions .button{min-height:38px}
+}

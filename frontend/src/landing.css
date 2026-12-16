@@ -129,3 +129,72 @@
  .functional-shell .mobile-chat-trigger{top:8px;bottom:auto;right:12px;min-height:38px;z-index:22;font-size:11px}
  .functional-shell:has(.mobile-nav-open) .mobile-chat-trigger{display:none}
 }
+
+
+/* Neural preview: single mobile scrolling surface, no floating actions
+   across the map. Desktop workspace and original feature behavior remain. */
+.neural-preview-shell .settings-gear{display:none}
+.neural-preview-shell .assistant-examples{flex:0 0 auto;margin:5px 14px 8px;border:1px solid #dfe4d6;background:#f7f8f0;border-radius:9px;overflow:hidden}
+.neural-preview-shell .assistant-examples summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:9px 10px;font-size:12px;color:#39563f;font-weight:600;list-style:none}
+.neural-preview-shell .assistant-examples summary::-webkit-details-marker{display:none}
+.neural-preview-shell .assistant-examples summary::after{content:'+';font-size:15px;margin-left:auto}
+.neural-preview-shell .assistant-examples[open] summary::after{content:'−'}
+.neural-preview-shell .assistant-examples summary span{color:#87917e;font-size:10px;font-weight:400}
+.neural-preview-shell .assistant-examples .quick-prompts{padding:0 8px 8px;max-height:120px;overflow:auto}
+.neural-preview-shell .assistant-examples .quick-prompts button{font-size:11px;border-radius:6px;min-height:32px;text-align:left}
+@media(max-width:900px){
+ .neural-preview-shell.app-shell{display:block;height:auto;min-height:100vh;min-height:100svh;overflow:visible;background:#fffdf8}
+ .neural-preview-shell .sidebar:not(.mobile-nav-open){display:none}
+ .neural-preview-shell .sidebar.mobile-nav-open{z-index:40}
+ .neural-preview-shell .workspace{display:block;min-height:0;overflow:visible}
+ .neural-preview-shell .main-scroll{overflow:visible;min-height:0;scroll-padding-bottom:16px}
+ .neural-preview-shell .topbar{position:sticky;top:0;z-index:12;display:flex;flex-wrap:nowrap;align-items:center;gap:7px;min-height:50px;height:auto;padding:6px 12px;background:#fffdf8}
+ .neural-preview-shell .topbar>.mobile-only{flex:0 0 34px;min-width:34px;min-height:36px}
+ .neural-preview-shell .breadcrumb{flex:1 1 auto;min-width:0;font-size:12px}
+ .neural-preview-shell .topbar-right{flex:0 1 auto;flex-wrap:nowrap;min-width:0;gap:6px!important}
+ .neural-preview-shell .api-chip{max-width:96px;font-size:9px;padding:4px;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+ .neural-preview-shell .settings-trigger{display:grid;place-items:center;min-width:30px;min-height:36px;padding:0}
+ .neural-preview-shell .settings-text{display:none}
+ .neural-preview-shell .settings-gear{display:inline;font-size:19px;line-height:1}
+ .neural-preview-shell .mobile-chat-trigger{position:static;inset:auto;z-index:auto;display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 9px;border-radius:8px;font-size:11px;white-space:nowrap;box-shadow:none}
+ .neural-preview-shell .mobile-chat-trigger span{font-size:14px}
+ .neural-preview-shell .content-wrap{padding:14px 13px 15px}
+ .neural-preview-shell .page-heading{align-items:flex-start;min-height:0;margin:0 0 12px;gap:6px}
+ .neural-preview-shell .page-heading>div{min-width:0}
+ .neural-preview-shell .page-heading h1{font-size:24px;line-height:1.12;margin:3px 0 6px}
+ .neural-preview-shell .page-heading .eyebrow{font-size:9px;line-height:1.2}
+ .neural-preview-shell .page-heading p{max-width:100%;font-size:12px;line-height:1.4}
+ .neural-preview-shell.has-calculated-order .page-heading p{display:none}
+ .neural-preview-shell .new-request{flex:0 0 34px;width:34px;min-width:34px;min-height:34px;max-height:36px}
+ .neural-preview-shell .mode-tabs{height:auto;min-height:38px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:stretch}
+ .neural-preview-shell .mode-tabs button{font-size:11px;min-height:38px;text-align:center;justify-content:center;padding:5px 2px;white-space:normal;line-height:1.2}
+ .neural-preview-shell .summary{min-height:0;padding:10px 0;grid-template-columns:1.25fr .75fr .9fr}
+ .neural-preview-shell .metric{padding:0 6px;min-width:0;gap:4px}
+ .neural-preview-shell .metric:first-child{padding-left:0}
+ .neural-preview-shell .metric>span{font-size:11px}
+ .neural-preview-shell .metric>b{font-size:17px}
+ .neural-preview-shell .metric-total>b{font-size:22px;white-space:nowrap}
+ .neural-preview-shell .metric small{font-size:10px;line-height:1.25}
+ .neural-preview-shell.has-calculated-order .metric:not(.metric-total) small{display:none}
+ .neural-preview-shell .order-section{margin-top:11px}
+ .neural-preview-shell .order-section>.section-title:has(.om-view-switch){display:flex;align-items:center;justify-content:space-between;gap:7px;margin:0 0 8px}
+ .neural-preview-shell .order-section>.section-title h2{font-size:15px;line-height:1.2;margin:0}
+ .neural-preview-shell .order-section>.section-title:has(.om-view-switch) .order-status{font-size:10px;line-height:1.2;margin:0}
+ .neural-preview-shell.has-calculated-order .order-section>.section-title:has(.om-view-switch) .order-status.is-ready{display:none}
+ .neural-preview-shell .workspace-footer{position:static;inset:auto;z-index:auto;display:block;min-height:0;padding:9px 13px max(14px,env(safe-area-inset-bottom));background:#fffdf8}
+ .neural-preview-shell .workspace-footer .footer-actions{display:flex;gap:7px}
+ .neural-preview-shell .workspace-footer .footer-actions .button{min-height:38px;font-size:11px;padding:0 5px}
+ .neural-preview-shell:not(.has-calculated-order) .workspace-footer{display:none}
+ .neural-preview-shell .assistant.mobile-open{position:fixed;inset:0;z-index:35;width:100%;height:100vh;height:100dvh;max-height:100dvh;box-shadow:none;padding-bottom:env(safe-area-inset-bottom);background:#f8f8ef}
+ .neural-preview-shell.assistant-is-open .workspace{pointer-events:none}
+ .neural-preview-shell .assistant .chat-composer{margin:0 10px 7px}
+ .neural-preview-shell .assistant .chat-composer textarea{font-size:16px;min-height:56px;max-height:88px;resize:none}
+ .neural-preview-shell .assistant .composer-bottom span{display:none}
+ .neural-preview-shell .assistant .composer-bottom{justify-content:flex-end}
+ .neural-preview-shell .assistant .composer-bottom button{min-height:40px}
+ .neural-preview-shell .assistant .assistant-footnote{font-size:9px;padding:5px 10px}
+ .neural-preview-shell .assistant-examples{margin:3px 10px 7px}
+ .neural-preview-shell .assistant-examples summary{min-height:36px}
+ .neural-preview-shell .assistant-examples .quick-prompts button{min-height:36px}
+}
+@media(max-width:380px){.neural-preview-shell .topbar{padding:5px 8px;gap:5px}.neural-preview-shell .breadcrumb{font-size:11px}.neural-preview-shell .api-chip{max-width:76px}.neural-preview-shell .mobile-chat-trigger{font-size:10px;padding:0 7px}.neural-preview-shell .page-heading h1{font-size:22px}}
