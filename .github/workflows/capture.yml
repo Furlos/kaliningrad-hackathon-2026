@@ -1,0 +1,58 @@
+name: Product capture
+on:
+  push:
+    branches: [qa/neural-recording-1216]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoSnabNeural1216
+          path: |
+            frontend/dist/index.html
+            frontend/dist/assets/index-*
+            frontend/dist/assets/scene-*
+          retention-days: 7
+      - working-directory: frontend
+        run: |
+          npx playwright install chromium
+          cat > e2e/capture.e2e.ts <<'EOF'
+          import {test,expect} from '@playwright/test';
+          test.use({viewport:{width:1600,height:900},video:{mode:'on',size:{width:1600,height:900}}});
+          test('showcase',async({page})=>{
+           await page.goto('/app');
+           await expect(page.getByText(/Backend.*rules/i).first()).toBeVisible();
+           const box=page.getByRole('textbox',{name:'Сообщение для помощника'});
+           const pause=(ms:number)=>page.waitForTimeout(ms);
+           const btn=(name:string)=>page.getByRole('button',{name,exact:true});
+           const map=page.getByTestId('order-map');
+           await box.click();await pause(600);
+           await box.pressSequentially('Нужно 750 г сливочного масла 82,5%; 12 л пастеризованного молока 3,2%; 60 яиц С1',{delay:48});
+           await pause(900);await btn('Отправить ↑').click();
+           await expect(map.locator('canvas[data-ready=true]')).toHaveCount(3,{timeout:15000});
+           await map.locator('.om-stage').scrollIntoViewIfNeeded();
+           await pause(5800);
+           await map.getByTestId('product-node').filter({hasText:'Масло'}).click();
+           await pause(4600);await btn('Редактировать в списке').click();
+           await pause(4000);await btn('Карта заказа').click();
+           await pause(3800);
+          });
+          EOF
+          npx playwright test capture.e2e.ts --project=desktop-chromium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recording
+          path: frontend/test-results/
+          retention-days: 3
