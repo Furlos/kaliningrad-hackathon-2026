@@ -39,8 +39,8 @@ for(const viewport of cases)test('responsive neural map '+viewport.width,async({
     if(active.length===1)frames.push({edge:el.getAttribute('data-cycle-index')??'',d:active[0].getAttribute('d')??'',progress:Number(el.getAttribute('data-progress')),bend:Number(el.getAttribute('data-bend'))});
    }
    const shapeChanges=frames.some((a,i)=>frames.slice(i+1).some(b=>a.edge===b.edge&&b.progress-a.progress>.15&&a.d!==b.d&&Math.abs(a.bend-b.bend)>2));
-   return {rest,multiple,shapeChanges,peak:Math.max(0,...frames.map(f=>f.bend)),edges:new Set(frames.map(f=>f.edge)).size};
-  });expect(metrics.rest).toBe(true);expect(metrics.multiple).toBe(false);expect(metrics.shapeChanges).toBe(true);expect(metrics.peak).toBeGreaterThan(3);expect(metrics.edges).toBeGreaterThan(1);
+   return {rest,multiple,shapeChanges,peak:Math.max(0,...frames.map(f=>f.bend)),latePeak:Math.max(0,...frames.filter(f=>f.progress>.85).map(f=>f.bend)),lateFrames:frames.filter(f=>f.progress>.85).length,edges:new Set(frames.map(f=>f.edge)).size};
+  });expect(metrics.rest).toBe(true);expect(metrics.multiple).toBe(false);expect(metrics.shapeChanges).toBe(true);expect(metrics.peak).toBeGreaterThan(2);expect(metrics.lateFrames).toBeGreaterThan(0);expect(metrics.latePeak).toBeLessThan(metrics.peak*.45);expect(metrics.edges).toBeGreaterThan(1);
  }
  await map.getByTestId('product-node').filter({hasText:'Масло'}).click();await expect(map.getByLabel('Подробности товара')).toContainText('P022');
  await expect(map.getByLabel('Подробности товара')).toContainText('S5');

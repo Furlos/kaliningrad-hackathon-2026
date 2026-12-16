@@ -84,7 +84,12 @@ export function OrderMap({quote,suppliers,onCompare,onList}:{quote:BasketQuote;s
      const trough=Math.exp(-Math.pow((x+.23)/.17,2));
      const rebound=Math.exp(-Math.pow((x+.43)/.19,2));
      const envelope=Math.sin(Math.PI*u)**.5;
-     offset=edge.amplitude*life*envelope*(crest-.82*trough+.30*rebound);
+     // Progressive damping towards the receiving node, with a smooth
+     // narrowing of the entire packet during the final third of its journey.
+     const arrival=Math.max(0,Math.min(1,(t-.58)/.42));
+     const taper=1-arrival*arrival*(3-2*arrival);
+     const distanceDamping=Math.pow(1-u,.8);
+     offset=edge.amplitude*life*envelope*distanceDamping*taper*(crest-.82*trough+.30*rebound);
     }
     maxBend=Math.max(maxBend,Math.abs(offset));
     const v=new DOMPoint(p.x+p.nx*offset,p.y+p.ny*offset).matrixTransform(edge.inverse);

@@ -93,5 +93,5 @@
 .om-wave-halo{filter:blur(1.8px)}
 
 /* The connection itself bends. Inactive lines remain still. */
-.om-elastic-link{stroke:#a4c5a0;stroke-width:1.35;opacity:.55;stroke-linecap:round;stroke-linejoin:round;transition:stroke .18s,opacity .18s,stroke-width .18s}
-.om-elastic-link[data-active=true]{stroke:#e0f6ca;stroke-width:2.7;opacity:1;filter:drop-shadow(0 0 3px #bcf2a58c)}
+.om-elastic-link{stroke:#a4c5a0;stroke-width:.85;opacity:.55;stroke-linecap:round;stroke-linejoin:round;transition:stroke .18s,opacity .18s,stroke-width .18s}
+.om-elastic-link[data-active=true]{stroke:#e0f6ca;stroke-width:1.45;opacity:1;filter:drop-shadow(0 0 1.6px #bcf2a575)}
