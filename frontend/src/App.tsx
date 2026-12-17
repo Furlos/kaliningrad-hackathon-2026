@@ -156,9 +156,9 @@ function App() {
           const offers = await api.catalog({}, timeout.signal);
           const shops = await api.suppliers(timeout.signal);
           if (controller.signal.aborted) return;
-          setCatalog(offers); setSuppliers(shops); const primary = h.ai?.routes?.[0];
+          setCatalog(offers); setSuppliers(shops); const primary = h.ai?.routes?.find(r => !r.inventory || r.inventory === 'available');
           setHealth(h.ai?.mode === 'router'
-            ? primary ? 'Основной · ' + (primary.name === 'kilo' ? 'Kilo Free' : routeLabel(primary.name, primary.model)) : 'AI-маршрутизатор · резерв'
+            ? primary ? (primary === h.ai.routes[0] ? 'Основной · ' : 'Резерв · ') + (primary.name === 'kilo' ? 'Kilo Free' : routeLabel(primary.name, primary.model)) : 'AI-маршрутизатор · резерв'
             : `${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); return;
         } catch (e) {
           lastError = e;

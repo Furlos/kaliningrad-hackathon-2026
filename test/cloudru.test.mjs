@@ -93,3 +93,14 @@ test('router diagnostics expose only safe failure classes and duration', async t
     mock.mock.restore();
   }
 });
+
+test('unreachable Cloud.ru skips inference without blocking requests and recovers after a successful probe', async t => {
+  const mock = t.mock.method(globalThis, 'fetch', async () => answer(raw));
+  const router = createRoutedProvider({...env,CLOUDFLARE_API_TOKEN:''});
+  await router.checkGateway(async () => 'tcp_timeout');
+  assert.equal((await router.extract(milk)).source, 'rules-fallback');
+  assert.equal(mock.mock.callCount(), 0);
+  await router.checkGateway(async () => 'available');
+  assert.equal((await router.extract(milk)).source, 'llm:cloudru:qwen/qwen3.7-flash');
+  assert.equal(mock.mock.callCount(), 1);
+});

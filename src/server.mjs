@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkCloudModel } from './providers/cloudru-health.mjs';
 import { createServer } from 'node:http';
 import { openAccountStore, makeAccountHandler } from './accounts.mjs';
 import { serveFrontend } from './static-site.mjs';
@@ -151,6 +152,11 @@ return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (provider.checkGateway) {
+    const probe = () => void provider.checkGateway(checkCloudModel);
+    probe();
+    setInterval(probe, 300_000).unref();
+  }
   const accountStore=await openAccountStore();
   const server = createApiServer({accountStore,frontendDir:resolve(root,'frontend/dist')});
   const shutdown=()=>server.close(()=>void accountStore.close().finally(()=>process.exit(0)));

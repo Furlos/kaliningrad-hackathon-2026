@@ -41,12 +41,25 @@ export class RoutedProvider extends AIProvider {
     this.maxConcurrent = maxConcurrent;
   }
 
+  // The live server enables this guard. Offline CLI and tests never call out on import.
+  async checkGateway(probe) {
+    const route = this.routes.find(r => sourceName(r) === 'cloudru');
+    if (!route || route.checking || route.inventory === 'available') return;
+    route.checking = true;
+    route.inventory ??= 'checking';
+    try {
+      route.inventory = await probe(route.provider.model);
+    } catch { route.inventory = 'unreachable'; }
+    finally { route.checking = false; }
+  }
+
   status() {
     return { mode: 'router', configured: this.routes.length,
-      routes: this.routes.map((r) => ({ name: sourceName(r), model: r.provider.model, last_ms: r.lastMs, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
+      routes: this.routes.map((r) => ({ name: sourceName(r), model: r.provider.model, inventory: r.inventory, last_ms: r.lastMs, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
   }
 
   reserve(route) {
+    if (route.inventory && route.inventory !== 'available') return false;
     const now = this.now();
     const day = Math.floor(now / 86_400_000);
     if (route.day !== day) { route.day = day; route.daily = 0; }
@@ -114,6 +127,9 @@ export class RoutedProvider extends AIProvider {
         route.lastRejections={};
         const status = error?.status;
         route.lastResult = failureKind(error);
+        if (route.inventory && ['UND_ERR_CONNECT_TIMEOUT','ENOTFOUND','ECONNRESET','EAI_AGAIN','ENETUNREACH'].includes(route.lastResult)) {
+          route.inventory = 'unreachable';
+        }
         console.warn('[AI router] ' + route.name + ': ' + route.lastResult);
         const duration = status === 401 || status === 403 ? 900_000 :
           status === 429 ? Math.min(86_400_000, Math.max(60_000, Number(error.retryAfterMs) || 0)) : 20_000;

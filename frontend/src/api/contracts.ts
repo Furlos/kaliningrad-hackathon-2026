@@ -58,7 +58,7 @@ export type BasketApiResponse = (
 
 export type BasketRequest = OfficialRequest & { quantity?: number; unit?: CatalogOffer['base_unit'] };
 
-export type HealthApiResponse = { status?: string; provider?: string; ai_provider?: string; mode?: string; ai?: { mode: string; configured: number; routes: Array<{ name: string; model: string }> } };
+export type HealthApiResponse = { status?: string; provider?: string; ai_provider?: string; mode?: string; ai?: { mode: string; configured: number; routes: Array<{ name: string; model: string; inventory?: string }> } };
 
 export interface ProcurementApi {
   readonly config: ApiConfig;
