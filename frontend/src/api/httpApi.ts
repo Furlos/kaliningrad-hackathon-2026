@@ -162,7 +162,7 @@ export class HttpProcurementApi implements ProcurementApi {
       assistant_message: string;
       context: NonNullable<AssistantRequest['context']>;
       basket: BasketApiResponse | null;
-      calculation_mode?: 'single' | 'basket';
+      calculation_mode?: 'single' | 'basket' | 'empty';
       single_quote?: QuoteApiResponse;
       provider?: string;
     }>('/conversation/turn', { method: 'POST', body: JSON.stringify({ message: request.message, context: request.context, mode: request.mode === 'basket' ? 'basket' : 'auto' }) }, signal);
@@ -172,6 +172,7 @@ export class HttpProcurementApi implements ProcurementApi {
         : { need_id: item.request_id, product: item.text, quantity: item.quantity ?? 1, unit: item.unit ?? 'pcs', original_text: item.text };
     });
     if (response.status === 'clarification_required') return { status: 'clarification', assistant_message: response.assistant_message, updated_needs, context: response.context, provider: response.provider };
+    if (response.calculation_mode === 'empty') return { status: 'updated', assistant_message: response.assistant_message, updated_needs, context: response.context, provider: response.provider };
     if (response.calculation_mode === 'single' && response.single_quote && response.context.items.length === 1) {
       const item = response.context.items[0];
       const single = await this.singleResponse(response.single_quote, item.text, signal);

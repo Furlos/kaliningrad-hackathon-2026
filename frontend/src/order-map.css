@@ -89,3 +89,14 @@
 /* Propagation front: one smooth growing light ribbon, with a gentle afterglow. */
 .om-propagation-flow{stroke:#d9f6b8;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;opacity:0;pointer-events:none;filter:drop-shadow(0 0 2.5px #c5f3a5b0)}
 @media(prefers-reduced-motion:reduce){.om-propagation-flow{display:none}}
+
+
+/* Wrap map category filters into readable rows on touch layouts. */
+@media(max-width:900px){
+ .neural-preview-shell .om-toolbar{align-items:flex-start}
+ .neural-preview-shell .om-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:100%;overflow:visible;padding-bottom:0}
+ .neural-preview-shell .om-filters button{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:32px;padding:5px 7px;white-space:normal;text-align:center;line-height:1.2}
+}
+@media(min-width:541px) and (max-width:900px){
+ .neural-preview-shell .om-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

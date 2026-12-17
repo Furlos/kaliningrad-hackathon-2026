@@ -61,6 +61,25 @@ test('полная корзина, контекстное уточнение к�
   await expect(page.getByText('Расходы по поставщикам')).toBeVisible();
 });
 
+test('chat removes a product, undoes the change, and explains the selected offer', async ({ page }) => {
+  await openApp(page);
+  await ask(page, '1 л пастеризованного молока 3,2%', true);
+  await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
+  await ask(page, 'удали молоко из корзины', true);
+  await expect(page.locator('.chat-messages').getByText(/Удалил .* из корзины/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Пока нет рассчитанных товаров' })).toBeVisible();
+  await ask(page, 'отмени последнее действие', true);
+  await expect(page.locator('.chat-messages').getByText(/Отменил последнее изменение/)).toBeVisible();
+  await expect(page.getByText('95 ₽', { exact: true }).first()).toBeVisible();
+  const closeAssistant = page.getByRole('button', { name: 'Закрыть помощника' });
+  if (await closeAssistant.isVisible()) await closeAssistant.click();
+  await page.getByRole('button', { name: 'Почему?' }).click();
+  const explanation = page.getByRole('dialog', { name: 'Почему выбрано это предложение?' });
+  await expect(explanation).toBeVisible();
+  await expect(explanation.getByText(/Ваш запрос:/)).toBeVisible();
+  await expect(explanation.getByText(/Точное совпадение/)).toBeVisible();
+});
+
 test('rejects partial basket when stock is insufficient and recovers on a following request', async ({ page }) => {
   await openApp(page);
   await ask(page, '1000 литров пастеризованного молока 3,2% и 45 яиц С1');
@@ -107,6 +126,8 @@ test('catalog, suppliers, import CSV/XLSX and official JSON export', async ({ pa
 test('mobile navigation and layout remain usable', async ({ page }, info) => {
   test.skip(test.info().project.name !== 'mobile-chromium', 'mobile-only check');
   await openApp(page);
+  await expect(page.locator('.api-chip-status')).toBeVisible();
+  expect(await page.locator('.topbar').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Открыть меню' }).click();
   await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: /Каталог/ }).click();

@@ -146,3 +146,46 @@ test('single-mode unavailable variant returns no_match, not generic product',asy
   assert.equal(result.single_quote.offer_id,null);
   assert.equal(result.single_quote.requested_quantity,2);
 });
+
+
+test('chat removes a named basket item and undo restores the exact previous basket', async () => {
+  const initial = await conversationTurn({ message: '12 л молока 3,2% пастеризованного и 45 яиц С1' }, catalog, rules);
+  const milk = initial.context.items.find((item) => extractRequestSemantics(item.text).category === 'Молоко');
+  const removed = await conversationTurn({ message: 'удали яйца из корзины', context: initial.context }, catalog, rules);
+  assert.equal(removed.status, 'updated');
+  assert.equal(removed.context.items.length, 1);
+  assert.equal(removed.context.items[0].request_id, milk.request_id);
+  assert.match(removed.assistant_message, /Удалил .* из корзины/);
+  const restored = await conversationTurn({ message: 'отмени последнее действие', context: removed.context }, catalog, rules);
+  assert.equal(restored.status, 'updated');
+  assert.equal(restored.context.items.length, 2);
+  assert.deepEqual(restored.context.items.map((item) => item.request_id), initial.context.items.map((item) => item.request_id));
+  assert.equal(restored.basket.lines.length, 2);
+});
+
+test('undo reverses a new item and empty deletion returns an empty-state result', async () => {
+  const initial = await conversationTurn({ message: '1 л пастеризованного молока 3,2%' }, catalog, rules);
+  const removed = await conversationTurn({ message: 'убери молоко', context: initial.context }, catalog, rules);
+  assert.equal(removed.calculation_mode, 'empty');
+  assert.equal(removed.context.items.length, 0);
+  const restored = await conversationTurn({ message: 'отмени', context: removed.context }, catalog, rules);
+  assert.equal(restored.calculation_mode, 'single');
+  assert.equal(restored.context.items.length, 1);
+  assert.equal(restored.single_quote.status, 'exact');
+  assert.equal(restored.single_quote.total_rub, 95);
+});
+
+test('delete asks which item when multiple needs share a category', async () => {
+  const initial = await conversationTurn({ message: '1 кг риса круглозерного и 2 кг риса длиннозерного' }, catalog, rules);
+  const result = await conversationTurn({ message: 'удали рис', context: initial.context }, catalog, rules);
+  assert.equal(result.status, 'clarification_required');
+  assert.match(result.assistant_message, /какую именно позицию удалить/i);
+  assert.equal(result.context.items.length, 2);
+});
+
+test('undo without a prior action keeps the current context and explains there is nothing to undo', async () => {
+  const result = await conversationTurn({ message: 'отмени последнее действие' }, catalog, rules);
+  assert.equal(result.status, 'updated');
+  assert.equal(result.calculation_mode, 'empty');
+  assert.match(result.assistant_message, /Нечего отменять/);
+});
