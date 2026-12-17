@@ -74,12 +74,12 @@ export class OpenAICompatibleProvider extends AIProvider {
       headers: { 'content-type': 'application/json', ...(this.apiKey ? { authorization: 'Bearer ' + this.apiKey } : {}) },
       signal: AbortSignal.timeout(this.timeoutMs),
       body: JSON.stringify({
-        model: this.model, temperature: 0, max_tokens: Math.min(4096, 512 * count), stream: false,
+        model: this.model, temperature: 0, max_tokens: Math.min(4096, 512 * count + (this.cloudRu ? 1024 : 0)), stream: false,
         ...(this.reasoningEffort ? { reasoning_effort: this.reasoningEffort } : {}),
         ...(this.cloudRu ? { provider: { sort: 'price', allow_fallbacks: true } } : {}),
         ...format,
         messages: [
-          { role: 'system', content: system + batch + (this.responseFormat === 'json_schema' ? '' : ' Схема ответа: ' + JSON.stringify(schema)) },
+          { role: 'system', content: system + batch + (this.cloudRu ? ' Верни только JSON без Markdown и пояснений. Для неизвестных свойств не добавляй ключи. Для пустых объектов используй {}.' : '') + (this.responseFormat === 'json_schema' ? '' : ' Схема ответа: ' + JSON.stringify(schema)) },
           { role: 'user', content: text },
         ],
       }),
@@ -93,6 +93,7 @@ export class OpenAICompatibleProvider extends AIProvider {
     let payload;
     try { payload = await boundedJson(response); }
     catch (error) { if (error?.name === 'TimeoutError' || error?.message === 'Provider response exceeds 256 KiB') throw error; throw new Error('Invalid OpenAI-compatible response'); }
+    if (this.cloudRu && payload?.choices?.[0]?.finish_reason === 'length') throw new Error('Cloud.ru output truncated');
     let content = payload.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('OpenAI-compatible response has no message content');
     if (this.responseFormat === 'prompt') content = content.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i, '$1');

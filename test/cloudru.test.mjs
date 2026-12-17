@@ -76,3 +76,20 @@ test('router skips fallback if its timeout would exceed 26s', async t => {
   assert.equal(result.source, 'rules-fallback');
   assert.equal(mock.mock.callCount(), 1);
 });
+
+test('router diagnostics expose only safe failure classes and duration', async t => {
+  for (const [problem, expected] of [
+    [() => { throw Object.assign(new Error('private data'), {cause:{code:'ECONNRESET'}}); }, 'ECONNRESET'],
+    [() => Response.json({choices:[{finish_reason:'length',message:{content:'private data'}}]}), 'output_limit'],
+    [() => Response.json({choices:[{message:{content:'private data'}}]}), 'invalid_json']
+  ]) {
+    const mock = t.mock.method(globalThis, 'fetch', problem);
+    const router = createRoutedProvider({...env,CLOUDFLARE_API_TOKEN:''});
+    await router.extract(milk);
+    const route = router.status().routes[0];
+    assert.equal(route.last_result, expected);
+    assert.ok(route.last_ms >= 0);
+    assert.ok(!JSON.stringify(route).includes('private data'));
+    mock.mock.restore();
+  }
+});

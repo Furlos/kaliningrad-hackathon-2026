@@ -2,6 +2,25 @@ import { AIProvider } from './provider.mjs';
 import { RulesProvider } from './rules-provider.mjs';
 import { extractRequestSemantics } from '../products.mjs';
 
+// Only publish fixed categories; never forward upstream messages, bodies or credentials.
+function failureKind(error) {
+  if (Number.isInteger(error?.status)) return 'http_' + error.status +
+    (Number.isInteger(error.providerCode) ? '_cf_' + error.providerCode : '');
+  if (error?.name === 'TimeoutError') return 'timeout';
+  const code = error?.cause?.code;
+  if (['ENOTFOUND','ECONNRESET','EAI_AGAIN','ECONNREFUSED','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT',
+    'UND_ERR_SOCKET','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE','ENETUNREACH'].includes(code)) return code;
+  switch (error?.message) {
+    case 'fetch failed': return 'transport';
+    case 'Invalid OpenAI-compatible response': return 'invalid_envelope';
+    case 'OpenAI-compatible response has no message content': return 'missing_content';
+    case 'OpenAI-compatible provider returned invalid JSON': return 'invalid_json';
+    case 'Provider returned an invalid extraction batch': return 'invalid_batch';
+    case 'Cloud.ru output truncated': return 'output_limit';
+    default: return 'invalid_response_or_network';
+  }
+}
+
 const clone = (x) => structuredClone(x);
 const sourceName = route => route.name === 'gateway' && route.provider.cloudRu ? 'cloudru' : route.name;
 const externalSource = (name, model) => 'llm:' + name + ':' + model;
@@ -24,7 +43,7 @@ export class RoutedProvider extends AIProvider {
 
   status() {
     return { mode: 'router', configured: this.routes.length,
-      routes: this.routes.map((r) => ({ name: sourceName(r), model: r.provider.model, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
+      routes: this.routes.map((r) => ({ name: sourceName(r), model: r.provider.model, last_ms: r.lastMs, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
   }
 
   reserve(route) {
@@ -66,6 +85,7 @@ export class RoutedProvider extends AIProvider {
       if ((route.provider.timeoutMs ?? 7000) > deadline - performance.now()) break;
       if (!this.reserve(route)) continue;
       attempts++;
+      const attemptStart = performance.now();
       try {
         const responses = await route.provider.extractBatch(pending.map(({ text }) => ({ text })));
         if (!Array.isArray(responses) || responses.length !== pending.length) throw new Error('Invalid provider batch');
@@ -93,11 +113,13 @@ export class RoutedProvider extends AIProvider {
       } catch (error) {
         route.lastRejections={};
         const status = error?.status;
-        route.lastResult = Number.isInteger(status) ? 'http_' + status + (Number.isInteger(error.providerCode) ? '_cf_' + error.providerCode : '') : error?.name === 'TimeoutError' ? 'timeout' : 'invalid_response_or_network';
+        route.lastResult = failureKind(error);
         console.warn('[AI router] ' + route.name + ': ' + route.lastResult);
         const duration = status === 401 || status === 403 ? 900_000 :
           status === 429 ? Math.min(86_400_000, Math.max(60_000, Number(error.retryAfterMs) || 0)) : 20_000;
         route.cooldownUntil = this.now() + duration;
+      } finally {
+        route.lastMs = Math.round(performance.now() - attemptStart);
       }
     }
     return resolved;
