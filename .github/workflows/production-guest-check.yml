@@ -36,7 +36,9 @@ jobs:
               if(response.status!==429)break;
               await sleep(Math.min(65000,Math.max(3000,Number(response.headers.get('retry-after')||5)*1000)));
             }
-            const data=await response.json();
+            const raw=await response.text();
+            console.log('response',response.status,'type',response.headers.get('content-type'),'bytes',raw.length);
+            let data; try{data=JSON.parse(raw)}catch{console.log('Non-JSON response',raw.slice(0,200));break;}
             console.log(JSON.stringify({message,http:response.status,status:data.status,provider:data.provider??data.basket?.provider,mode:data.calculation_mode,total:data.basket?.total_rub,items:data.context?.items?.map(x=>x.text),answer:data.assistant_message??data.message}));
             if(!response.ok)throw Error('Production request failed '+response.status);
             context=data.context;
