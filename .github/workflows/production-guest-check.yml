@@ -1,0 +1,45 @@
+name: Production guest API verification
+on:
+  push:
+    branches: [qa/space-production-check-20261217]
+    paths: [.github/workflows/production-guest-check.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test stateless production conversation
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://autosnab-ai.ru/api/v1';
+          const sleep = ms => new Promise(r=>setTimeout(r,ms));
+          const health=await fetch(base+'/health');
+          console.log('health',health.status,JSON.stringify(await health.json()).slice(0,2500));
+          let context;
+          const messages=[
+            'Нужно 12 л пастеризованного молока 3,2% и 60 яиц С1',
+            'Удали яйца',
+            'Отмени последнее действие',
+            'Измени количество яиц до 90 штук',
+            'Подбери 750 г сливочного масла 82,5%'
+          ];
+          for(const message of messages){
+            let response;
+            for(let attempt=0;attempt<3;attempt++){
+              response=await fetch(base+'/conversation/turn',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,mode:'auto',context}),signal:AbortSignal.timeout(60000)});
+              if(response.status!==429)break;
+              await sleep(Math.min(65000,Math.max(3000,Number(response.headers.get('retry-after')||5)*1000)));
+            }
+            const data=await response.json();
+            console.log(JSON.stringify({message,http:response.status,status:data.status,provider:data.provider??data.basket?.provider,mode:data.calculation_mode,total:data.basket?.total_rub,items:data.context?.items?.map(x=>x.text),answer:data.assistant_message??data.message}));
+            if(!response.ok)throw Error('Production request failed '+response.status);
+            context=data.context;
+            await sleep(3500);
+          }
+          NODE
