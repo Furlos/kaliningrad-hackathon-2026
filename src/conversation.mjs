@@ -3,6 +3,13 @@ import { detectCategory, extractRequestSemantics } from './products.mjs';
 import { parseQuantity } from './units.mjs';
 import { fromMicros } from './catalog.mjs';
 import { optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
+import { conversationResolver } from './conversation-cache.mjs';
+
+export function positionWord(count) {
+  const n = Math.abs(Math.trunc(count));
+  if (n % 100 >= 11 && n % 100 <= 14) return 'позиций';
+  return n % 10 === 1 ? 'позиция' : n % 10 >= 2 && n % 10 <= 4 ? 'позиции' : 'позиций';
+}
 
 const validItem = (item) => item && typeof item.request_id === 'string' && item.request_id.trim().length > 0 && item.request_id.length <= 128 && typeof item.text === 'string';
 function isCompleteNeed(text) { return Boolean(parseQuantity(text) && extractRequestSemantics(text).category); }
@@ -43,7 +50,8 @@ function validateContext(context) {
     if (new Set(snapshot.items.map((item) => item.request_id)).size !== snapshot.items.length) throw new Error('context undo_stack contains duplicate item IDs');
     return { items: snapshot.items.map((item) => ({ ...item })), pending_text: snapshot.pending_text };
   });
-  return { items: context.items.map((item) => ({ ...item })), pending_text: context.pending_text ?? '', history, undo_stack: snapshots };
+  return { items: context.items.map((item) => ({ ...item })), pending_text: context.pending_text ?? '', history, undo_stack: snapshots,
+    resolved_specs: Array.isArray(context.resolved_specs) ? context.resolved_specs.slice(-48) : [] };
 }
 
 function appendHistory(context, message, assistant) {
@@ -82,8 +90,12 @@ function pushUndo(context) {
   context.undo_stack = [...(context.undo_stack ?? []), snapshot].slice(-10);
 }
 async function calculateCurrentContext(context, message, catalog, provider, mode, note = '') {
+  const finish = () => {
+    context.resolved_specs = provider.exportTokens();
+    return provider.usedRules ? [note, 'Для восстановления использован резервный разбор требований.'].filter(Boolean).join(' ') : note;
+  };
   if (!context.items.length) {
-    const assistantMessage = [note, context.pending_text ? 'Уточнение ожидает продолжения.' : 'Корзина пуста. Добавьте товар, чтобы продолжить.'].filter(Boolean).join(' ');
+    const assistantMessage = [finish(), context.pending_text ? 'Уточнение ожидает продолжения.' : 'Корзина пуста. Добавьте товар, чтобы продолжить.'].filter(Boolean).join(' ');
     appendHistory(context, message, assistantMessage);
     return { status: 'updated', calculation_mode: 'empty', assistant_message: assistantMessage, context, basket: null };
   }
@@ -102,26 +114,46 @@ async function calculateCurrentContext(context, message, catalog, provider, mode
       }], suppliers: [{ supplier_id: offer.supplier_id, merchandise_rub: quote.total_rub, delivery_rub: 0, total_rub: quote.total_rub }],
       merchandise_rub: quote.total_rub, delivery_rub: 0, total_rub: quote.total_rub, provider: quote.provider
     } : { status: 'no_feasible_basket', lines: [], suppliers: [], merchandise_rub: null, delivery_rub: null, total_rub: null, uncovered_need_ids: [item.request_id], reason: 'no_compatible_in_stock_offer', provider: quote.provider };
-    const assistantMessage = [note, quote.explanation + (success ? ' Одна позиция: доставка и минимальная сумма заказа не учитываются.' : '')].filter(Boolean).join(' ');
+    const assistantMessage = [finish(), quote.explanation + (success ? ' Одна позиция: доставка и минимальная сумма заказа не учитываются.' : '')].filter(Boolean).join(' ');
     appendHistory(context, message, assistantMessage);
     return { status: success ? 'updated' : 'no_feasible_basket', calculation_mode: 'single', single_quote: quote, assistant_message: assistantMessage, context, basket, provider: quote.provider };
   }
   const basket = await optimizeBasket(context.items, catalog, provider);
   const calculationMessage = basket.status === 'optimal'
-    ? 'Корзина пересчитана: ' + basket.lines.length + ' позиций, итог ' + basket.total_rub + ' ₽.'
+    ? 'Корзина пересчитана: ' + basket.lines.length + ' ' + positionWord(basket.lines.length) + ', итог ' + basket.total_rub + ' ₽.'
     : basket.constraint_explanation ?? 'Полную корзину по текущим ограничениям собрать не удалось. Уточните количество, характеристики или допустимую замену.';
-  const assistantMessage = [note, calculationMessage].filter(Boolean).join(' ');
+  const assistantMessage = [finish(), calculationMessage].filter(Boolean).join(' ');
   appendHistory(context, message, assistantMessage);
   return { status: basket.status === 'optimal' ? 'updated' : 'no_feasible_basket', calculation_mode: 'basket', assistant_message: assistantMessage, context, basket };
 }
 
-export async function conversationTurn(input, catalog, provider) {
+export async function conversationTurn(input, catalog, upstream) {
+  const message = typeof input?.message === 'string' ? input.message.trim() : '';
+  const replay = isUndoCommand(message) || isDeleteCommand(message);
+  const task = conversationTurnInternal(input, catalog, upstream, replay);
+  if (!replay) return task;
+  let timer;
+  try {
+    return await Promise.race([task, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error('Не удалось вовремя восстановить расчёт. Повторите попытку.'), { status: 503, code: 'REPLAY_TIMEOUT' })), 3000);
+      timer.unref?.();
+    })]);
+  } catch (error) {
+    if (error?.code === 'REPLAY_TIMEOUT') throw error;
+    throw Object.assign(new Error('Не удалось восстановить предыдущий расчёт. Повторите попытку.'), {
+      status: 503, code: 'REPLAY_CALCULATION_FAILED',
+    });
+  } finally { clearTimeout(timer); }
+}
+
+async function conversationTurnInternal(input, catalog, upstream, replay) {
   if (!input || typeof input.message !== 'string') throw new Error('message is required');
   const message = input.message.trim();
   if (!message || message.length > 2000) throw new Error('message must contain 1–2000 characters');
   const mode = input.mode ?? 'auto';
   if (!['auto','single','basket'].includes(mode)) throw new Error('message calculation mode is unsupported');
   const context = validateContext(input.context);
+  const provider = conversationResolver(upstream, context.resolved_specs, replay);
   const lower = message.toLocaleLowerCase('ru-RU');
   if (isUndoCommand(message)) {
     const previous = context.undo_stack.pop();
@@ -217,3 +249,4 @@ export async function conversationTurn(input, catalog, provider) {
 
   return calculateCurrentContext(context, message, catalog, provider, mode);
 }
+

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conversationTurn, splitNaturalLanguageNeeds } from '../src/conversation.mjs';
+import { conversationTurn, splitNaturalLanguageNeeds, positionWord } from '../src/conversation.mjs';
 import { loadCatalog } from '../src/catalog.mjs';
 import { RulesProvider } from '../src/providers/rules-provider.mjs';
 import { extractRequestSemantics } from '../src/products.mjs';
@@ -129,15 +129,57 @@ test('explicit one-line basket retains supplier tariff constraints',async()=>{
   assert.equal(result.status,'no_feasible_basket');
   assert.equal(result.single_quote,undefined);
 });
-test('single-mode quantity edit preserves requirements and uses one extraction per turn',async()=>{
+test('single-mode quantity edit reuses validated requirements',async()=>{
   let calls=0;
   const provider={extract:async request=>{calls++;return rules.extract(request)}};
   const first=await conversationTurn({message:'Масло 82,5%, 181 г'},catalog,provider);
   const next=await conversationTurn({message:'давай 750 г',context:first.context},catalog,provider);
-  assert.equal(calls,2);
+  assert.equal(calls,1);
   assert.equal(next.calculation_mode,'single');
   assert.equal(next.single_quote.offer_id,'P022');
   assert.equal(next.single_quote.total_rub,920);
+});
+
+test('Russian position count inflection', () => {
+  for (const [count, word] of [[1,'позиция'],[2,'позиции'],[4,'позиции'],[5,'позиций'],
+    [11,'позиций'],[21,'позиция'],[22,'позиции'],[111,'позиций']]) {
+    assert.equal(positionWord(count), word, String(count));
+  }
+});
+
+test('delete and undo replay authenticated specifications without another inference', async () => {
+  let calls = 0;
+  const provider = {
+    async extractMany(requests) {
+      calls++;
+      return Promise.all(requests.map(async request => ({ ...await rules.extract(request), source: 'llm:cloudru:qwen/qwen3.7-flash' })));
+    },
+    async extract(request) { return (await this.extractMany([request]))[0]; },
+  };
+  let result = await conversationTurn({ message: '12 л молока 3,2% пастеризованного и 45 яиц С1' }, catalog, provider);
+  const original = result.basket.total_rub;
+  assert.equal(calls, 1);
+  assert.equal(result.context.resolved_specs.length, 2);
+  for (const message of ['Удали яйца','Отмени последнее действие','Удали яйца','Отмени последнее действие']) {
+    const context = JSON.parse(JSON.stringify(result.context));
+    result = await conversationTurn({ message, context }, catalog, provider);
+    assert.equal(result.status, 'updated');
+    assert.equal(calls, 1, message);
+    if (message.startsWith('Отмени')) assert.equal(result.basket.total_rub, original);
+  }
+});
+
+test('tampered replay tokens cannot change validated requirements or trigger an inference', async () => {
+  const first = await conversationTurn({ message: '12 л молока 3,2% и 45 яиц С1' }, catalog, rules);
+  const removed = await conversationTurn({ message: 'Удали яйца', context: first.context }, catalog, rules);
+  const context = structuredClone(removed.context);
+  context.resolved_specs = context.resolved_specs.map(token => 'A' + token.slice(1));
+  const forbidden = { async extract() { throw new Error('external inference forbidden'); },
+    async extractMany() { throw new Error('external inference forbidden'); } };
+  const restored = await conversationTurn({ message: 'Отмени', context }, catalog, forbidden);
+  assert.equal(restored.context.items.length, 2);
+  assert.match(restored.assistant_message, /резервный разбор/);
+  assert.equal(restored.basket.total_rub, first.basket.total_rub);
 });
 test('single-mode unavailable variant returns no_match, not generic product',async()=>{
   const result=await conversationTurn({message:'Сыр чеддер, 2 кг'},catalog,rules);
@@ -189,3 +231,4 @@ test('undo without a prior action keeps the current context and explains there i
   assert.equal(result.calculation_mode, 'empty');
   assert.match(result.assistant_message, /Нечего отменять/);
 });
+
