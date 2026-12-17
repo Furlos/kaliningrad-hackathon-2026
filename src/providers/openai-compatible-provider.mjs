@@ -247,7 +247,7 @@ export function createRoutedProvider(env = process.env) {
       // Opt-in anonymous, free-only route. Never use an account key or paid model.
       const model=env.KILO_FREE_MODEL || 'kilo-auto/free';
       if(model!=='kilo-auto/free' && !/^[a-zA-Z0-9._/-]+:free$/.test(model))throw new Error('Kilo requires an explicitly free model');
-      routes.push({name,batchSize:2,provider:new OpenAICompatibleProvider({apiKey:'',baseUrl:'https://api.kilo.ai/api/gateway',model,timeoutMs:7000,responseFormat:'prompt',reasoningEffort:null}),rpm:positive(env.KILO_RPM,2,3),rpd:positive(env.KILO_RPD,30,100)});
+      routes.push({name,batchSize:4,provider:new OpenAICompatibleProvider({apiKey:'',baseUrl:'https://ai-gateway.kilo.ai/api/v1',model,timeoutMs:positive(env.KILO_TIMEOUT_MS,15000,18000),responseFormat:'prompt',reasoningEffort:null}),rpm:positive(env.KILO_RPM,2,3),rpd:positive(env.KILO_RPD,30,100)});
     } else if (name === 'gateway') {
       add(name, env.AI_GATEWAY_API_KEY, env.AI_GATEWAY_BASE_URL, env.AI_GATEWAY_MODEL, 4, 40, null, env.AI_GATEWAY_RESPONSE_FORMAT || 'json_object');
     }

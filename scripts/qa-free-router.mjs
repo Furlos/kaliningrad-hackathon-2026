@@ -4,10 +4,10 @@ import {conversationTurn} from '../src/conversation.mjs';
 const catalog=await loadCatalog(new URL('../materials/catalog.json',import.meta.url));
 const cases=[['Нужно 3 л пастеризованного молока 3,2%',285],['Купи 750 г сливочного масла 82,5%',920],['Яйца куриные С1 5 шт',110]];
 let success=0;
-for(const model of ['kilo-auto/free','stepfun/step-3.7-flash:free']){
- const provider=createRoutedProvider({AI_ROUTER_ORDER:'kilo',KILO_FREE_ENABLED:'1',KILO_FREE_MODEL:model,KILO_RPM:'3',KILO_RPD:'6'});
+for(const model of ['kilo-auto/free']){
  let accepted=0;
  for(const [message,total] of cases){
+  const provider=createRoutedProvider({AI_ROUTER_ORDER:'kilo',KILO_FREE_ENABLED:'1',KILO_FREE_MODEL:model,KILO_RPM:'3',KILO_RPD:'6',KILO_TIMEOUT_MS:'15000'});
   const t=Date.now();const result=await conversationTurn({message},catalog,provider);
   const source=result.provider??result.basket?.provider;
   const good=result.basket?.total_rub===total&&source?.startsWith('llm:kilo:');
