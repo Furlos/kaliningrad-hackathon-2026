@@ -1,0 +1,39 @@
+name: Live natural-language diagnostic
+on:
+  push:
+    branches: [qa/live-request-diagnostic-2026-12-17]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe public API and provider health
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error, time
+          def call(base,path,data=None):
+              req=urllib.request.Request(base+'/api/v1/'+path,data=json.dumps(data,ensure_ascii=False).encode() if data is not None else None,headers={'Content-Type':'application/json','User-Agent':'AutoSnab-QA/1.0'})
+              try:
+                  with urllib.request.urlopen(req,timeout=45) as r:
+                      return r.status,json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code,{'error':e.read(500).decode(errors='replace')}
+              except Exception as e:
+                  return 0,{'error':str(e)}
+          for base in ['https://autosnab-ai-account-pdn3.onrender.com','https://autosnab-ai.ru']:
+              print('HOST',base,flush=True)
+              code,h=call(base,'health')
+              print('HEALTH',code,json.dumps(h,ensure_ascii=False),flush=True)
+              if code!=200: continue
+              cases=['Нужно 2 л пастеризованного молока 3,2%','Купи молоко пастеризованное 3,2% в количестве 4 литров','Нужно 250 граммов сливочного масла 82,5% и 10 куриных яиц С1']
+              for text in cases:
+                  t=time.monotonic()
+                  code,r=call(base,'conversation/turn',{'message':text,'mode':'auto','context':{'items':[],'history':[],'pending_text':''}})
+                  b=r.get('basket') or {}
+                  print('CASE',text,code,round(time.monotonic()-t,1),json.dumps({'status':r.get('status'),'provider':r.get('provider',b.get('provider')),'total':b.get('total_rub'),'lines':len(b.get('lines',[])),'message':r.get('assistant_message'),'error':r.get('error')},ensure_ascii=False),flush=True)
+              code,h=call(base,'health')
+              print('AFTER',code,json.dumps(h,ensure_ascii=False),flush=True)
+          PY
