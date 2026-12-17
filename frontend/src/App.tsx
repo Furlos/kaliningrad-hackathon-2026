@@ -7,13 +7,17 @@ import { useAccount, type Workspace } from './accounts';
 
 type Section = 'Закупки' | 'Каталог' | 'Поставщики' | 'Импорт' | 'История' | 'Аналитика' | 'О продукте';
 type ChatMessage = { role: 'assistant' | 'user'; text: string; tone?: 'error' | 'success'; provider?: string };
+function routeLabel(name: string, model: string) {
+  const names: Record<string, string> = { groq: 'Groq', gemini: 'Gemini', cloudflare: 'Cloudflare', gateway: 'LLM gateway', kilo: 'Kilo Gateway', cloudru: 'Cloud.ru' };
+  const display = name === 'cloudru' && model === 'qwen/qwen3.7-flash' ? 'Qwen3.7 Flash' : model;
+  return (names[name] ?? name) + ' / ' + display;
+}
 function providerLabel(source?: string): string {
   if (!source) return '';
   const labels = source.split(',').map((value) => {
     const [kind, name, ...model] = value.trim().split(':');
     if (kind === 'llm' || kind === 'llm-cache') {
-      const names: Record<string, string> = { groq: 'Groq', gemini: 'Gemini', cloudflare: 'Cloudflare', gateway: 'LLM gateway', kilo: 'Kilo Gateway' };
-      return (kind === 'llm-cache' ? 'Кэш LLM' : 'LLM') + ' · ' + (names[name] ?? name) + ' / ' + model.join(':');
+      return (kind === 'llm-cache' ? 'Кэш LLM' : 'LLM') + ' · ' + routeLabel(name, model.join(':'));
     }
     if (kind === 'openai-compatible') return 'LLM · ' + [name, ...model].join(':');
     if (kind === 'rules-fallback') return 'Резервный алгоритм';
@@ -152,7 +156,10 @@ function App() {
           const offers = await api.catalog({}, timeout.signal);
           const shops = await api.suppliers(timeout.signal);
           if (controller.signal.aborted) return;
-          setCatalog(offers); setSuppliers(shops); setHealth(h.ai?.mode === 'router' ? (h.ai.configured ? 'AI-маршрутизатор · ' + h.ai.configured + ' настроено' + (h.ai.routes?.some(r=>r.name==='kilo') ? ' · Kilo Free' : '') : 'AI-маршрутизатор · резерв') : `${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); return;
+          setCatalog(offers); setSuppliers(shops); const primary = h.ai?.routes?.[0];
+          setHealth(h.ai?.mode === 'router'
+            ? primary ? 'Основной · ' + (primary.name === 'kilo' ? 'Kilo Free' : routeLabel(primary.name, primary.model)) : 'AI-маршрутизатор · резерв'
+            : `${h.provider ?? h.mode ?? config.mode}`); setCatalogLoading(false); return;
         } catch (e) {
           lastError = e;
           if (controller.signal.aborted) return;
@@ -409,7 +416,7 @@ function App() {
           </div>}
         </section>}
 
-        {section === 'История' && <section className="section-panel"><div className="filter-bar"><select aria-label="Период истории" value={historyPeriod} onChange={e=>{setHistoryPeriod(e.target.value as typeof historyPeriod);setHistoryClock(Date.now());}}><option value="all">Вся история</option><option value="5">Последние 5 минут</option><option value="30">Последние 30 минут</option></select><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки и черновики сохраняются в базе данных (до 200 записей). Проверьте выбранный период.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
+        {section === 'История' && <section className="section-panel"><div className="filter-bar"><select aria-label="Период истории" value={historyPeriod} onChange={e=>{setHistoryPeriod(e.target.value as typeof historyPeriod);setHistoryClock(Date.now());}}><option value="all">Вся история</option><option value="5">Последние 5 минут</option><option value="30">Последние 30 минут</option></select><input placeholder="Поиск заявок" value={historyQuery} onChange={(e) => setHistoryQuery(e.target.value)}/><select value={historyDraftFilter} onChange={(e) => setHistoryDraftFilter(e.target.value as typeof historyDraftFilter)}><option value="all">Все типы</option><option value="order">Рассчитанные</option><option value="draft">Черновики</option></select></div>{visibleHistory.length ? <div className="history-list">{visibleHistory.map((h) => <article className="history-row" key={h.id}><div><b>{h.title || 'Заявка'}</b><small>{new Date(h.created_at).toLocaleString('ru-RU')} · {h.source === 'mock' ? 'демо' : providerLabel(h.quote?.provider) || 'API'} · {h.kind === 'draft' ? 'черновик' : `${rub(h.quote?.total_rub ?? 0)} · ${h.quote?.lines.length ?? 0} поз.`}</small><p>{h.message}</p></div><div><button className="text-button" onClick={() => repeatHistory(h)} type="button">Повторить</button><button className="text-button danger" onClick={() => setHistory((all) => all.filter((x) => x.id !== h.id))} type="button">Удалить</button></div></article>)}</div> : <div className="empty-state"><h3>История пока пуста</h3><p>Рассчитанные заявки и черновики сохраняются в базе данных (до 200 записей). Проверьте выбранный период.</p><button className="text-button" onClick={() => setSection('Закупки')}>Перейти к закупкам →</button></div>}</section>}
 
         {section === 'Аналитика' && <section className="section-panel"><div className="filter-bar"><span>Период</span><select value={period} onChange={(e) => setPeriod(e.target.value)}><option value="all">Всё время</option><option value="30">30 дней</option><option value="90">90 дней</option><option value="year">12 месяцев</option></select></div><div className="summary analytics-summary"><div className="metric metric-total"><span>Расходы</span><b>{rub(spend)}</b><small>По сохранённым полным заказам</small></div><div className="metric"><span>Закупки</span><b>{analytics.length}</b><small>В выбранном периоде</small></div><div className="metric"><span>Средний заказ</span><b>{analytics.length ? rub(Math.round(spend / analytics.length)) : '—'}</b><small>Рассчитано из истории</small></div></div><div className="analytics-grid"><article className="chart-panel"><h2>Расходы по поставщикам</h2>{supplierSpend.length ? supplierSpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...supplierSpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel"><h2>Расходы по категориям</h2>{categorySpend.length ? categorySpend.map(([name, value]) => <Bar key={name} name={name} value={value} max={Math.max(...categorySpend.map((x) => x[1]))}/>) : <p className="muted">Нет данных за период.</p>}</article><article className="chart-panel trend-panel"><h2>Динамика закупок</h2>{analytics.length ? <div className="trend-list">{[...analytics].reverse().map((h) => <div key={h.id}><time>{new Date(h.created_at).toLocaleDateString('ru-RU')}</time><span>{h.title}</span><b>{rub(h.quote?.total_rub ?? 0)}</b></div>)}</div> : <p className="muted">Нет сохранённых заказов. Экономия не рассчитывается и не показывается.</p>}</article></div></section>}
 

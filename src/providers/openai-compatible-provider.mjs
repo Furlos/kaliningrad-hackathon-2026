@@ -39,7 +39,7 @@ function validationReason(error) {
  return 'schema';
 }
 export class OpenAICompatibleProvider extends AIProvider {
-  constructor({ baseUrl = process.env.OPENAI_BASE_URL, apiKey = process.env.OPENAI_API_KEY, model = process.env.OPENAI_MODEL, timeoutMs = 20_000, reasoningEffort = process.env.OPENAI_REASONING_EFFORT, responseFormat = 'json_schema' } = {}) {
+  constructor({ baseUrl = process.env.OPENAI_BASE_URL, apiKey = process.env.OPENAI_API_KEY, model = process.env.OPENAI_MODEL, timeoutMs = 20_000, reasoningEffort = process.env.OPENAI_REASONING_EFFORT, responseFormat = 'json_schema', providerSort } = {}) {
     super();
     if (!baseUrl || !model) throw new Error('OPENAI_BASE_URL and OPENAI_MODEL are required');
     const url = new URL(baseUrl);
@@ -51,6 +51,10 @@ export class OpenAICompatibleProvider extends AIProvider {
     if (url.username || url.password || url.search || url.hash) throw new Error('Invalid provider base URL');
     if (!/^[A-Za-z0-9._/@:-]{1,120}$/.test(model)) throw new Error('Invalid provider model ID');
     if (!['json_schema','json_object','prompt'].includes(responseFormat)) throw new Error('Invalid response format');
+    this.cloudRu = this.endpoint === 'https://foundation-models.api.cloud.ru/v1/chat/completions';
+    if (providerSort && (!this.cloudRu || providerSort !== 'price')) {
+      throw new Error('AI_GATEWAY_PROVIDER_SORT requires Cloud.ru and price');
+    }
     this.apiKey = apiKey;
     this.model = model;
     this.timeoutMs = timeoutMs;
@@ -72,6 +76,7 @@ export class OpenAICompatibleProvider extends AIProvider {
       body: JSON.stringify({
         model: this.model, temperature: 0, max_tokens: Math.min(4096, 512 * count), stream: false,
         ...(this.reasoningEffort ? { reasoning_effort: this.reasoningEffort } : {}),
+        ...(this.cloudRu ? { provider: { sort: 'price', allow_fallbacks: true } } : {}),
         ...format,
         messages: [
           { role: 'system', content: system + batch + (this.responseFormat === 'json_schema' ? '' : ' Схема ответа: ' + JSON.stringify(schema)) },
@@ -87,7 +92,7 @@ export class OpenAICompatibleProvider extends AIProvider {
     }
     let payload;
     try { payload = await boundedJson(response); }
-    catch (error) { throw new Error('OpenAI-compatible response JSON is invalid: ' + error.message); }
+    catch (error) { if (error?.name === 'TimeoutError' || error?.message === 'Provider response exceeds 256 KiB') throw error; throw new Error('Invalid OpenAI-compatible response'); }
     let content = payload.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('OpenAI-compatible response has no message content');
     if (this.responseFormat === 'prompt') content = content.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i, '$1');
@@ -223,11 +228,12 @@ export function createRoutedProvider(env = process.env) {
     if (!Number.isInteger(n) || n < 1 || n > max) throw new Error('Invalid AI router request budget');
     return n;
   };
-  const timeoutMs = positive(env.AI_ROUTE_TIMEOUT_MS, 6000, 7000);
+  const timeoutMs = positive(env.AI_ROUTE_TIMEOUT_MS, 6000, 15000);
   const add = (name, apiKey, baseUrl, model, rpm, rpd, reasoningEffort, responseFormat) => {
     if (!apiKey) return;
     if (!baseUrl || !model) throw new Error('Missing configuration for ' + name);
-    routes.push({ name, provider: new OpenAICompatibleProvider({ apiKey, baseUrl, model, timeoutMs, reasoningEffort, responseFormat }),
+    routes.push({ name, provider: new OpenAICompatibleProvider({ apiKey, baseUrl, model, timeoutMs, reasoningEffort, responseFormat,
+        providerSort: name === 'gateway' ? env.AI_GATEWAY_PROVIDER_SORT : undefined }),
       rpm: positive(env[name.toUpperCase() + '_RPM'], rpm, 600), rpd: positive(env[name.toUpperCase() + '_RPD'], rpd, 100000) });
   };
   for (const name of order) {
@@ -249,7 +255,7 @@ export function createRoutedProvider(env = process.env) {
       if(model!=='kilo-auto/free' && !/^[a-zA-Z0-9._/-]+:free$/.test(model))throw new Error('Kilo requires an explicitly free model');
       routes.push({name,batchSize:4,provider:new OpenAICompatibleProvider({apiKey:'',baseUrl:'https://ai-gateway.kilo.ai/api/v1',model,timeoutMs:positive(env.KILO_TIMEOUT_MS,15000,18000),responseFormat:'prompt',reasoningEffort:null}),rpm:positive(env.KILO_RPM,2,3),rpd:positive(env.KILO_RPD,30,100)});
     } else if (name === 'gateway') {
-      add(name, env.AI_GATEWAY_API_KEY, env.AI_GATEWAY_BASE_URL, env.AI_GATEWAY_MODEL, 4, 40, null, env.AI_GATEWAY_RESPONSE_FORMAT || 'json_object');
+      add(name, env.AI_GATEWAY_API_KEY, env.AI_GATEWAY_BASE_URL, env.AI_GATEWAY_MODEL, 4, 40, null, env.AI_GATEWAY_RESPONSE_FORMAT || (env.AI_GATEWAY_BASE_URL?.replace(/\/$/, '') === 'https://foundation-models.api.cloud.ru/v1' ? 'prompt' : 'json_object'));
     }
   }
   return new RoutedProvider(routes);
