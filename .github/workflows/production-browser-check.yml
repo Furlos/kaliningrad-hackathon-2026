@@ -1,0 +1,64 @@
+name: Isolated production browser verification
+on:
+  push:
+    branches: [qa/space-production-check-20261217]
+    paths: [.github/workflows/production-browser-check.yml]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install browser test tools
+        run: |
+          npm install --no-save @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify fresh guest and conversation
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { chromium } from '@playwright/test';
+          const browser=await chromium.launch();
+          const context=await browser.newContext({viewport:{width:1440,height:900}});
+          const page=await context.newPage();
+          let session;
+          page.on('response',async r=>{
+            if(r.url().includes('/api/v1/account/session')){
+              try{const d=await r.json();session={http:r.status(),kind:d.user?.kind,empty:!d.workspace||(!d.workspace.quote&&!d.workspace.needs?.length&&!d.workspace.history?.length)};}catch{session={http:r.status(),kind:'unknown',empty:false};}
+            }
+          });
+          try{
+            const nav=await page.goto('https://autosnab-ai.ru/app',{waitUntil:'domcontentloaded',timeout:60000});
+            console.log('navigation',nav?.status());
+            const input=page.getByRole('textbox',{name:'Сообщение для помощника'});
+            await input.waitFor({state:'visible',timeout:30000});
+            await page.getByText('Сохранено в базе',{exact:true}).waitFor({timeout:30000});
+            console.log('isolated session',JSON.stringify(session));
+            if(!session||session.http!==200||session.kind!=='guest'||!session.empty)throw Error('Fresh isolated guest not confirmed; no messages sent');
+            for(const message of [
+              'Добавь 12 литров пастеризованного молока 3,2%',
+              'Добавь 60 яиц категории С1',
+              'Измени количество молока на 20 литров',
+              'Добавь 500 г сливочного масла с жирностью 82,5%',
+              'Удали яйца',
+              'Отмени последнее действие'
+            ]){
+              await input.fill(message);
+              const started=Date.now();
+              const responsePromise=page.waitForResponse(r=>r.url().includes('/api/v1/conversation/turn')&&r.request().method()==='POST',{timeout:65000});
+              await page.getByRole('button',{name:'Отправить ↑'}).click();
+              const response=await responsePromise;
+              const headers=await response.allHeaders();
+              const raw=await response.text();
+              let data;try{data=JSON.parse(raw)}catch{}
+              console.log(JSON.stringify({message,http:response.status(),ms:Date.now()-started,server:headers.server,requestId:headers['x-request-id'],type:headers['content-type'],bytes:raw.length,provider:data?.provider??data?.basket?.provider,status:data?.status,total:data?.basket?.total_rub,items:data?.context?.items?.map(x=>x.text),answer:data?.assistant_message??data?.message}));
+              if(!response.ok()||!data)throw Error('Conversation blocked; no further messages sent');
+              await page.getByRole('button',{name:'Отправить ↑'}).waitFor({state:'visible'});
+              await page.waitForTimeout(4000);
+            }
+          }finally{await browser.close();}
+          NODE
