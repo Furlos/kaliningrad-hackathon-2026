@@ -3,6 +3,7 @@ import { RulesProvider } from './rules-provider.mjs';
 import { extractRequestSemantics } from '../products.mjs';
 
 const clone = (x) => structuredClone(x);
+const sourceName = route => route.name === 'gateway' && route.provider.cloudRu ? 'cloudru' : route.name;
 const externalSource = (name, model) => 'llm:' + name + ':' + model;
 const cachedSource = (source) => source?.startsWith('llm:') ? source.replace(/^llm:/, 'llm-cache:') : source;
 const safeModel = (model, fallback) => typeof model === 'string' && /^[A-Za-z0-9._/@:-]{1,120}$/.test(model) ? model : fallback;
@@ -23,7 +24,7 @@ export class RoutedProvider extends AIProvider {
 
   status() {
     return { mode: 'router', configured: this.routes.length,
-      routes: this.routes.map((r) => ({ name: r.name, model: r.provider.model, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
+      routes: this.routes.map((r) => ({ name: sourceName(r), model: r.provider.model, last_result: r.lastResult ?? 'not_called', last_rejections:r.lastRejections??{} })) };
   }
 
   reserve(route) {
@@ -58,10 +59,11 @@ export class RoutedProvider extends AIProvider {
     const resolved = new Map();
     let pending = entries;
     let attempts = 0;
-    const started = Date.now();
+    const deadline = performance.now() + 26_000;
     for (const route of this.routes) {
       if (!pending.length || attempts >= 2) break;
-      if (attempts && Date.now()-started+(route.provider.timeoutMs??7000)>26000) break;
+      // Both HTTP adapters abort the request (including body reads) at timeoutMs.
+      if ((route.provider.timeoutMs ?? 7000) > deadline - performance.now()) break;
       if (!this.reserve(route)) continue;
       attempts++;
       try {
@@ -76,7 +78,7 @@ export class RoutedProvider extends AIProvider {
             route.lastRejections[code]=(route.lastRejections[code]??0)+1;
             next.push(entry);return;
           }
-          const source = externalSource(route.name, safeModel(spec.modelUsed, route.provider.model));
+          const source = externalSource(sourceName(route), safeModel(spec.modelUsed, route.provider.model));
           // Unknown product categories are suggestions, never silently accepted substitutions.
           // Require a new explicit user category before making any procurement decision.
           const verified = entry.baseline.category
