@@ -217,7 +217,7 @@ export function createProvider(name = process.env.AI_PROVIDER || 'rules') {
 export function createRoutedProvider(env = process.env) {
   const routes = [];
   const order = (env.AI_ROUTER_ORDER || 'groq,gemini,cloudflare,gateway').split(',').map((x) => x.trim());
-  if (new Set(order).size !== order.length || order.some((x) => !['groq','gemini','cloudflare','gateway'].includes(x))) throw new Error('Invalid AI_ROUTER_ORDER');
+  if (new Set(order).size !== order.length || order.some((x) => !['groq','gemini','cloudflare','gateway','kilo'].includes(x))) throw new Error('Invalid AI_ROUTER_ORDER');
   const positive = (value, fallback, max) => {
     const n = value === undefined || value === '' ? fallback : Number(value);
     if (!Number.isInteger(n) || n < 1 || n > max) throw new Error('Invalid AI router request budget');
@@ -243,6 +243,11 @@ export function createRoutedProvider(env = process.env) {
       routes.push({ name, batchSize:4, provider: new CloudflareProvider({ accountId: env.CLOUDFLARE_ACCOUNT_ID,
         apiKey: env.CLOUDFLARE_API_TOKEN, model: env.CLOUDFLARE_MODEL, timeoutMs: positive(env.CLOUDFLARE_TIMEOUT_MS, 22000, 22000) }),
         rpm: positive(env.CLOUDFLARE_RPM, 3, 600), rpd: positive(env.CLOUDFLARE_RPD, 30, 100000) });
+    } else if (name === 'kilo' && env.KILO_FREE_ENABLED === '1') {
+      // Opt-in anonymous, free-only route. Never use an account key or paid model.
+      const model=env.KILO_FREE_MODEL || 'kilo-auto/free';
+      if(model!=='kilo-auto/free' && !/^[a-zA-Z0-9._/-]+:free$/.test(model))throw new Error('Kilo requires an explicitly free model');
+      routes.push({name,batchSize:2,provider:new OpenAICompatibleProvider({apiKey:'',baseUrl:'https://api.kilo.ai/api/gateway',model,timeoutMs:7000,responseFormat:'prompt',reasoningEffort:null}),rpm:positive(env.KILO_RPM,2,3),rpd:positive(env.KILO_RPD,30,100)});
     } else if (name === 'gateway') {
       add(name, env.AI_GATEWAY_API_KEY, env.AI_GATEWAY_BASE_URL, env.AI_GATEWAY_MODEL, 4, 40, null, env.AI_GATEWAY_RESPONSE_FORMAT || 'json_object');
     }

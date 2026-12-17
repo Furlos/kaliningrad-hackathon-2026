@@ -1,0 +1,3 @@
+# Optional free LLM experiment
+
+Inspired by https://github.com/shihabshahrier/freelm (no dependency imported). Kilo's documented anonymous API is enabled only with KILO_FREE_ENABLED=1 and AI_ROUTER_ORDER including kilo. Explicitly free model IDs only, conservative local quotas, existing validation and rules fallback. Free services may log submitted prompts. Test synthetic inputs only; do not enable for confidential or personal data without reviewing provider terms and user consent. Production configuration remains unchanged. Official docs: https://kilo.ai/docs/gateway/authentication and https://kilo.ai/docs/gateway/models-and-providers.

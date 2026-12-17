@@ -1,0 +1,17 @@
+name: Free LLM router live smoke
+on:
+  push:
+    branches: [qa/free-llm-router-2026-12-17]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check public free-only provider with synthetic requests
+        run: node scripts/qa-free-router.mjs
