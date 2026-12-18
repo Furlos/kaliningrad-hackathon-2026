@@ -1,11 +1,13 @@
 import { get } from 'node:https';
 
 // Public inventory only. No bearer token, redirects or user input.
-export function checkCloudModel(model) {
+export function checkCloudModel(model, apiKey) {
   return new Promise(resolve => {
     let phase = 'dns';
     const request = get('https://foundation-models.api.cloud.ru/v1/models', {
-      family: 4, agent: false, signal: AbortSignal.timeout(8000)
+      family: 4, agent: false,
+      ...(typeof apiKey === 'string' && apiKey ? { headers: { authorization: 'Bearer ' + apiKey } } : {}),
+      signal: AbortSignal.timeout(8000)
     }, response => {
       phase = 'body';
       if (response.statusCode !== 200) {
