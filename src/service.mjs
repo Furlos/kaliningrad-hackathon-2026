@@ -65,7 +65,7 @@ export async function quoteOne(request, catalog, provider) {
   if (!choice.selected) result.explanation = packShortageExplanation(spec,catalog) ?? result.explanation;
   return { ...result, requested_quantity: fromMicros(spec.quantityMicros), requested_unit: spec.unit,
     fulfilled_quantity: result.quantity, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null,
-    provider: raw.source ?? provider.constructor.name };
+    provider: raw.source ?? provider.constructor.name, ...(raw.providerError ? { provider_error: raw.providerError } : {}) };
 }
 
 export async function compareOffers(request, catalog, provider) {
@@ -89,7 +89,7 @@ export async function recalculateQuantity(input, catalog, provider) {
   if (!choice.selected) result.explanation = packShortageExplanation(updated,catalog) ?? result.explanation;
   const fulfilled = result.quantity;
   const requested = fromMicros(changed.quantityMicros);
-  return { ...result, requested_quantity: requested, requested_unit: changed.unit, fulfilled_quantity: fulfilled, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null, provider: spec.source ?? provider.constructor.name };
+  return { ...result, requested_quantity: requested, requested_unit: changed.unit, fulfilled_quantity: fulfilled, surplus: choice.selected ? fromMicros(choice.selected.calculation.excessMicros) : null, provider: spec.source ?? provider.constructor.name, ...(spec.providerError ? { provider_error: spec.providerError } : {}) };
 }
 
 function prepareNeeds(requests, catalog, specs) {
@@ -155,7 +155,9 @@ export async function optimizeBasket(requests, catalog, provider) {
     if (details.length) result.constraint_explanation = details.join(' ');
   }
   const providers = [...new Set(specs.map((spec) => spec.source ?? provider.constructor.name))];
-  return { ...result, provider: providers.join(',') || provider.constructor.name };
+  const providerErrors = [...new Set(specs.map(spec => spec.providerError).filter(Boolean))];
+  return { ...result, provider: providers.join(',') || provider.constructor.name,
+    ...(providerErrors.length ? { provider_errors: providerErrors } : {}) };
 }
 
 export async function officialBatch(requests, catalog, provider) {
@@ -219,3 +221,4 @@ export async function semanticBatch(requests,catalog,provider){
  }
  return {answers,errors,provenance,provider:'semantic'};
 }
+

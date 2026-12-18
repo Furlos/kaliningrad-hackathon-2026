@@ -89,6 +89,7 @@ export class RoutedProvider extends AIProvider {
 
   async runGroup(entries) {
     const resolved = new Map();
+    const failures = new Map();
     let pending = entries;
     let attempts = 0;
     const deadline = performance.now() + 26_000;
@@ -96,7 +97,11 @@ export class RoutedProvider extends AIProvider {
       if (!pending.length || attempts >= 2) break;
       // Both HTTP adapters abort the request (including body reads) at timeoutMs.
       if ((route.provider.timeoutMs ?? 7000) > deadline - performance.now()) break;
-      if (!this.reserve(route)) continue;
+      if (!this.reserve(route)) {
+        const reason = route.inventory && route.inventory !== 'available' ? 'inventory_unavailable' : 'route_budget_or_cooldown';
+        for (const entry of pending) failures.set(entry.text, reason);
+        continue;
+      }
       attempts++;
       const attemptStart = performance.now();
       try {
@@ -109,6 +114,7 @@ export class RoutedProvider extends AIProvider {
           if (!spec || spec.validationError || (entry.baseline.category && entry.baseline.category !== spec.category)) {
             const code=['schema','evidence','quantity_or_unit','category','polarity_or_permission','attributes','packaging'].includes(spec?.validationError)?spec.validationError:spec?'category':'schema';
             route.lastRejections[code]=(route.lastRejections[code]??0)+1;
+            failures.set(entry.text, 'validation_' + code);
             next.push(entry);return;
           }
           const source = externalSource(sourceName(route), safeModel(spec.modelUsed, route.provider.model));
@@ -119,6 +125,7 @@ export class RoutedProvider extends AIProvider {
             : { ...entry.baseline, source: 'rules-fallback', suggestedCategory: spec.category, suggestionSource: source };
           this.cacheWrite(entry.text, verified);
           resolved.set(entry.text, verified);
+          failures.delete(entry.text);
         });
         route.lastResult = next.length === pending.length ? 'validation_rejected' : next.length ? 'partial_success' : 'success';
         if (next.length === pending.length) route.cooldownUntil = this.now() + 10_000;
@@ -127,6 +134,7 @@ export class RoutedProvider extends AIProvider {
         route.lastRejections={};
         const status = error?.status;
         route.lastResult = failureKind(error);
+        for (const entry of pending) failures.set(entry.text, route.lastResult);
         if (route.inventory && ['UND_ERR_CONNECT_TIMEOUT','ENOTFOUND','ECONNRESET','EAI_AGAIN','ENETUNREACH'].includes(route.lastResult)) {
           route.inventory = 'unreachable';
         }
@@ -138,7 +146,7 @@ export class RoutedProvider extends AIProvider {
         route.lastMs = Math.round(performance.now() - attemptStart);
       }
     }
-    return resolved;
+    return { resolved, failures };
   }
 
   async extractMany(requests) {
@@ -152,6 +160,7 @@ export class RoutedProvider extends AIProvider {
       }
     }));
     const resolved = new Map();
+    const failures = new Map();
     const missing = new Map();
     requests.forEach((request, index) => {
       const text = request.text;
@@ -177,10 +186,15 @@ export class RoutedProvider extends AIProvider {
         task = this.runGroup(group).finally(() => this.inFlight.delete(key));
         this.inFlight.set(key, task);
       }
-      if (task) for (const [text, spec] of await task) resolved.set(text, spec);
+      if (task) {
+        const result = await task;
+        for (const [text, spec] of result.resolved) resolved.set(text, spec);
+        for (const [text, reason] of result.failures) failures.set(text, reason);
+      }
     }
     return requests.map((r, index) => resolved.has(r.text) ? clone(resolved.get(r.text)) :
-      { ...baselines[index], source: 'rules-fallback', providerError: this.routes.length ? 'external_unavailable_or_budget' : 'no_configured_provider' });
+      { ...baselines[index], source: 'rules-fallback', providerError: failures.get(r.text)
+        ?? (this.routes.length ? 'external_unavailable_or_budget' : 'no_configured_provider') });
   }
 
   async extract(request) { return (await this.extractMany([request]))[0]; }
@@ -190,3 +204,4 @@ export class RoutedProvider extends AIProvider {
     return spec.suggestedCategory ? { category: spec.suggestedCategory, source: spec.suggestionSource } : null;
   }
 }
+

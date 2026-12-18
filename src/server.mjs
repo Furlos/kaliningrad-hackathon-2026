@@ -11,6 +11,7 @@ import { loadCatalog } from './catalog.mjs';
 import { createProvider } from './providers/openai-compatible-provider.mjs';
 import { compareOffers, getCatalog, getSuppliers, bulkBatch, semanticBatch, officialBatch, optimizeBasket, quoteOne, recalculateQuantity } from './service.mjs';
 import { conversationTurn, splitNaturalLanguageNeeds } from './conversation.mjs';
+import { diagnosticRoute, safeException, safeProviderFailure, logRequestDiagnostic } from './diagnostics.mjs';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 await loadEnv(resolve(root, '.env'));
@@ -71,6 +72,14 @@ let bulkWindow = { start: 0, count: 0 };
 const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000,http://127.0.0.1:3000').split(',').map((item) => item.trim()).filter(Boolean);
 if (allowedOrigins.includes('*')) throw new Error('Wildcard CORS is disabled; specify exact origins');
 const server = createServer(async (req, res) => {
+  const started = performance.now();
+  const route = diagnosticRoute(req.url);
+  let diagnostic = {};
+  res.once('finish', () => {
+    if (route !== 'other' || res.statusCode >= 500) logRequestDiagnostic({
+      route, status: res.statusCode, duration_ms: Math.round(performance.now() - started), ...diagnostic,
+    });
+  });
   try {
     res.setTimeout(30_000, () => res.destroy());
     const origin = req.headers.origin;
@@ -136,13 +145,20 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/v1/batch') {
       return send(res, 200, await officialBatch(input, activeCatalog, activeProvider));
     }
-    if (url.pathname === '/api/v1/conversation/turn') return send(res, 200, await conversationTurn(input, activeCatalog, activeProvider));
+    if (url.pathname === '/api/v1/conversation/turn') {
+      const result = await conversationTurn(input, activeCatalog, activeProvider);
+      const reason = result.single_quote?.provider_error ?? result.basket?.provider_errors?.[0];
+      if (reason) diagnostic = safeProviderFailure(reason);
+      return send(res, 200, result);
+    }
     return send(res, 404, { error: 'not_found' });
   } catch (error) {
+    diagnostic = safeException(error);
     const isInputError = error.message.startsWith('Each ') || error.message.startsWith('Duplicate') || error.message.startsWith('request_id') || error.message.startsWith('context ') || error.message.startsWith('message ') || error.message.startsWith('Basket ') || error.message.includes('required') || error.message.includes('must be') || error.message.includes('must contain') || error.message.includes('supports at most') || error.message.includes('exceeds ') || error.message.includes('unsupported') || error.message.includes('positive quantity') || error.message.includes('Invalid decimal') || error.message.includes('Precision exceeds');
     const status = error.status ?? (error.code === 'OPTIMIZATION_LIMIT' ? 503 : isInputError ? 400 : 502);
     const errorCode = error.code === 'OPTIMIZATION_LIMIT' ? 'optimization_limit' : status === 400 ? 'invalid_request' : status === 413 ? 'payload_too_large' : status === 415 ? 'unsupported_media_type' : status === 429 ? 'rate_limited' : 'upstream_error';
-    send(res, status, { error: errorCode, message: error.message });
+    send(res, status, { error: errorCode, message: status >= 500
+      ? 'Не удалось выполнить расчёт. Повторите попытку или уточните заявку.' : error.message });
   }
 });
 server.headersTimeout = 10_000;
@@ -165,3 +181,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const host = process.env.HOST ?? '127.0.0.1';
   server.listen(port, host, () => console.log(`AutoSnab API listening on http://${host}:${port}`));
 }
+
