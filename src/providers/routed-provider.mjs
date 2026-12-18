@@ -48,7 +48,7 @@ export class RoutedProvider extends AIProvider {
     route.checking = true;
     route.inventory ??= 'checking';
     try {
-      route.inventory = await probe(route.provider.model);
+      route.inventory = await probe(route.provider.model, route.provider.apiKey);
     } catch { route.inventory = 'unreachable'; }
     finally { route.checking = false; }
   }
